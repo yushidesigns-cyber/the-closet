@@ -174,7 +174,8 @@ export async function evaluateOutfit(apiKey, outfit, mood, workspaceId) {
       'Piece ' + (index + 1) + ' | slot: ' + piece.label +
       ' | item: ' + piece.name + ' | category: ' + piece.category +
       ' | subtype: ' + (piece.sub || 'not specified') +
-      ' | photo available: ' + (piece.photoAvailable ? 'yes' : 'no') +\n      ' | wardrobe tags: ' + (piece.moods || []).join(', ') +
+      ' | photo available: ' + (piece.photoAvailable ? 'yes' : 'no') + '\n' +
+      ' | wardrobe tags: ' + (piece.moods || []).join(', ') +
       ' | user likes: ' + (piece.fav ? 'starred' : 'not starred') +
       ' | wears: ' + piece.wears
     });

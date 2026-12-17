@@ -495,6 +495,32 @@ function screenSettings() {
   wrap.appendChild(aiCard);
 
   // data
+  // Backfill visual profiles for existing wardrobe photos.
+  const profileCard = h('div', { class: 'settings-card' });
+  const profilePending = s.items.filter(i => i.photoId && (
+    !i.visualProfile || i.visualProfile.status !== 'ready' ||
+    i.visualProfile.sourcePhotoId !== i.photoId
+  )).length;
+  profileCard.appendChild(h('div', { class: 'settings-card-title' }, 'Wardrobe visual profiles'));
+  profileCard.appendChild(h('div', { style: { marginTop: '9px', fontSize: '11.5px', lineHeight: '1.6', color: '#6B665B' } },
+    profilePending
+      ? profilePending + ' photographed piece(s) still need visual analysis. Claude will analyse them one by one and preserve your existing corrections.'
+      : 'All photographed pieces have up-to-date visual profiles.'));
+  if (s.profileBackfill?.running) {
+    profileCard.appendChild(h('div', { style: { marginTop: '10px', fontSize: '11px', color: ac() } },
+      'Analysing ' + s.profileBackfill.done + ' of ' + s.profileBackfill.total + ' · ' + s.profileBackfill.failed + ' failed'));
+  } else if (s.profileBackfill?.total) {
+    profileCard.appendChild(h('div', { style: { marginTop: '8px', fontSize: '10.5px', color: '#8A8579' } },
+      'Last run: ' + s.profileBackfill.done + ' analysed · ' + s.profileBackfill.failed + ' failed.'));
+  }
+  profileCard.appendChild(h('button', {
+    class: 'btn btn-outline',
+    style: { marginTop: '11px', width: '100%', minHeight: '44px', fontSize: '10px' },
+    disabled: !!s.profileBackfill?.running || profilePending === 0 || !s.claudeApiKey,
+    onclick: () => store.analyzeMissingVisualProfiles()
+  }, s.profileBackfill?.running ? 'Analysing wardrobe…' : 'Analyse missing profiles (' + profilePending + ')'));
+  wrap.appendChild(profileCard);
+
   const dataCard = h('div', { class: 'settings-card' });
   dataCard.appendChild(h('div', { class: 'settings-card-title' }, 'Wardrobe data'));
   dataCard.appendChild(h('div', { style: { marginTop: '10px', fontSize: '11.5px', lineHeight: '1.6', color: '#6B665B' } },

@@ -1,5 +1,5 @@
 import { h, clear } from './dom.js?v=18';
-import { renderStyleProfile } from './style-profile-ui.js?v=3';
+import { renderStyleProfile } from './style-profile-ui.js?v=4';
 import { store } from './state.js?v=25';
 import { getPhotoUrl } from './photos.js?v=18';
 import { exportBackup } from './backup.js?v=20';

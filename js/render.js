@@ -1,5 +1,5 @@
 import { h, clear } from './dom.js?v=18';
-import { store } from './state.js?v=18';
+import { store } from './state.js?v=19';
 import { getPhotoUrl } from './photos.js?v=18';
 import { exportBackup } from './backup.js?v=18';
 import { CATS, JTYPES, BASE_MOODS, NAV, NAV_ICONS, PAIRS, SLOTSETS, BASE_CATS, APP_VERSION } from './constants.js?v=18';
@@ -136,6 +136,24 @@ function screenOutfit() {
       h('button', { class: 'btn btn-block', style: { border: '1px solid rgba(22,21,15,0.16)', background: s.outfitWorn ? '#16150F' : 'transparent', color: s.outfitWorn ? '#F6F4EF' : '#16150F' }, onclick: () => store.toggleWorn() }, [
         icon.iconCheck(), h('span', {}, s.outfitWorn ? 'Worn · Undo' : 'Mark this outfit worn')
       ]),
+      h('button', { class: 'btn btn-primary btn-block', style: { minHeight: '46px', marginTop: '2px' }, disabled: s.visualReviewBusy, onclick: () => store.evaluateCurrentOutfit() }, s.visualReviewBusy ? 'Evaluating visually…' : 'Evaluate this outfit'),
+      s.visualReview ? h('div', { class: 'settings-card', style: { marginTop: '12px' } }, [
+        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px' } }, [
+          h('div', { class: 'settings-card-title' }, 'Visual stylist'),
+          h('div', { class: 'eyebrow' }, s.visualReview.score + ' / 100')
+        ]),
+        h('div', { style: { marginTop: '8px', fontSize: '13px', fontWeight: '600', color: ac() } }, s.visualReview.verdict),
+        h('div', { style: { marginTop: '7px', fontSize: '12px', lineHeight: '1.6', color: '#4D493F' } }, s.visualReview.summary),
+        h('div', { class: 'eyebrow', style: { marginTop: '13px' } }, 'What works'),
+        ...(s.visualReview.strengths || []).map(x => h('div', { style: { marginTop: '5px', fontSize: '11.5px', lineHeight: '1.5' } }, '• ' + x)),
+        ...(s.visualReview.concerns || []).length ? [h('div', { class: 'eyebrow', style: { marginTop: '13px' } }, 'What could improve')] : [],
+        ...(s.visualReview.concerns || []).map(x => h('div', { style: { marginTop: '5px', fontSize: '11.5px', lineHeight: '1.5' } }, '• ' + x)),
+        ...(s.visualReview.changes || []).length ? [h('div', { class: 'eyebrow', style: { marginTop: '13px' } }, 'Suggested changes')] : [],
+        ...(s.visualReview.changes || []).map(x => h('div', { style: { marginTop: '5px', fontSize: '11.5px', lineHeight: '1.5' } }, '• ' + x)),
+        h('div', { class: 'eyebrow', style: { marginTop: '13px' } }, 'Fit for ' + s.mood),
+        h('div', { style: { marginTop: '5px', fontSize: '11.5px', lineHeight: '1.5' } }, s.visualReview.mood_fit),
+        ...(s.visualReview.limitations || []).length ? [h('div', { style: { marginTop: '10px', fontSize: '10px', lineHeight: '1.5', color: '#8A8579' } }, 'Limits: ' + s.visualReview.limitations.join(' · '))] : []
+      ]) : null,
       h('button', { class: 'btn btn-outline btn-block', style: { minHeight: '46px' }, onclick: () => store.planFromOutfit() }, s.plannedFromOutfit ? 'Added to planned outfits' : 'Add to planned outfits')
     ]));
     wrap.appendChild(box);

@@ -1,7 +1,7 @@
 import { CATS, TINT, JTYPES, BASE_MOODS, SUBS, PAIRS, SLOTSETS, BASE_BY_MOOD, BASE_CATS, BASE_KEY_BY_CAT, ACCENT,
   DEFAULT_CLOSET_VIEW, ASSEMBLE_PACE, SEED } from './constants.js?v=18';
 import { kvGet, kvSet, photoPut, photoDelete, photoGet } from './db.js?v=18';
-import { resizeImageToBase64, analyzeInspiration, matchCandidates, evaluateOutfit, analyzeWardrobeItem, styleOutfit } from './claude.js?v=21';
+import { resizeImageToBase64, analyzeInspiration, matchCandidates, evaluateOutfit, analyzeWardrobeItem, styleOutfit } from './claude.js?v=22';
 
 const STATE_KEY = 'state';
 
@@ -156,8 +156,18 @@ class Store {
     const previousSlots = st0.slots.slice();
     const bases = BASE_BY_MOOD[st0.mood] || BASE_BY_MOOD.Casual;
     const holdLocks = st0.pulled && st0.moodAtPull === st0.mood && SLOTSETS[st0.base] && st0.slots.some(x => x.locked && x.itemId);
-    const baseKey = holdLocks ? st0.base : bases[st0.nonce % bases.length];
+    const requiredSlots = { saree: ['Saree','Blouse'], lehenga: ['Lehenga','Blouse'], dress: ['Main outfit'], suit: ['Main outfit'], separates: ['Top','Bottom'], jumpsuit: ['Main outfit'] };
+    const canFillRequired = key => (requiredSlots[key] || []).every(label => {
+      const def = SLOTSETS[key].find(d => d[0] === label);
+      if (!def) return false;
+      const locked = holdLocks && st0.base === key && st0.slots.find(x => x.label === label && x.locked && x.itemId);
+      const forced = label === SLOTSETS[key][0][0] && st0.forceBaseId ? this.byId(st0.forceBaseId) : null;
+      return !!(locked ? this.byId(locked.itemId) : forced || this.state.items.some(i => def[1].includes(i.cat) && (!def[2] || i.jtype === def[2])));
+    });
+    const availableBases = bases.filter(canFillRequired);
+    const baseKey = holdLocks ? st0.base : (availableBases.length ? availableBases[st0.nonce % availableBases.length] : bases[st0.nonce % bases.length]);
     const defs = SLOTSETS[baseKey];
+    if (!canFillRequired(baseKey)) return this.flash(baseKey === 'separates' ? 'A complete separates outfit needs both a top and a bottom in your closet.' : 'There are not enough pieces for a complete outfit in this category.');
     const apiKey = (st0.claudeApiKey || '').trim();
     const workspaceId = (st0.claudeWorkspaceId || '').trim() || undefined;
     if (!apiKey) return this.flash('Add your Claude API key in Settings to build a visually matched outfit.');
@@ -173,7 +183,7 @@ class Store {
         let candidates = lockedId
           ? [this.byId(lockedId)].filter(Boolean)
           : this.state.items.filter(i => d[1].includes(i.cat) && (!d[2] || i.jtype === d[2]))
-              .slice().sort((a,b) => this.score(b, st0.mood)-this.score(a, st0.mood) || a.id-b.id).slice(0, 3);
+              .slice().sort((a,b) => this.score(b, st0.mood)-this.score(a, st0.mood) || a.id-b.id).slice(0, 5);
         const prepared = [];
         for (const it of candidates) {
           const vp = it.visualProfile && it.visualProfile.attributes ? it.visualProfile : null;
@@ -196,6 +206,8 @@ class Store {
         const chosen = group.locked ? group.candidates[0] : group.candidates.find(c => answer && c.id === answer.item_id);
         return { label: d[0], cats: d[1], jtype: d[2], itemId: chosen ? chosen.id : null, locked: group.locked, nonce: st0.nonce + idx, reason: answer ? answer.reason : '' };
       });
+      const missingRequired = (requiredSlots[baseKey] || []).filter(label => !slots.find(sl => sl.label === label && sl.itemId));
+      if (missingRequired.length) throw new Error('The stylist could not find a compatible ' + missingRequired.join(' and ').toLowerCase() + '. Try another mood or add more options to your closet.');
       this.set({
         stylistBusy: false, pulled: true, base: baseKey, moodAtPull: st0.mood, slots,
         reveal: slots.length, outfitWorn: false, plannedFromOutfit: false,

@@ -20,7 +20,7 @@ function freshState() {
     customCats: [], catEdit: false, builtInRenames: {}, removedCats: [],
     subs: JSON.parse(JSON.stringify(SUBS)), tags: ['Wedding', 'Vacation', 'Date night', 'Temple'],
     newCat: '', newSub: '', newTag: '', settingsParent: 'Sarees', dataNote: '',
-    claudeApiKey: '', claudeWorkspaceId: '', inspo: null, basePicker: null, visualReview: null, visualReviewBusy: false, stylistBusy: false, stylistSummary: null
+    claudeApiKey: '', claudeWorkspaceId: '', inspo: null, basePicker: null, visualReview: null, visualReviewBusy: false, stylistBusy: false, stylistSummary: null, forceBaseId: null
   };
 }
 
@@ -141,13 +141,11 @@ class Store {
     if (this.state.outfitWorn) this.bumpWears(this.state.slots.map(s => s.itemId).filter(Boolean), -1);
     const mood = (item.moods && item.moods[0]) || this.state.mood;
     this.state.mood = mood;
-    this.state.nonce += 1;
-    const slots = this.buildOutfit(baseKey, false, itemId);
-    this.timers.forEach(clearTimeout); this.timers = [];
-    this.set({ basePicker: null, pulled: true, base: baseKey, mood, moodAtPull: mood, slots, reveal: 0, outfitWorn: false, plannedFromOutfit: false, visualReview: null });
-    const pace = ASSEMBLE_PACE;
-    slots.forEach((_, i) => { const t = setTimeout(() => this.set({ reveal: i + 1 }), pace * (i + 1)); this.timers.push(t); });
+    this.state.forceBaseId = itemId;
+    this.set({ basePicker: null, mood, stylistSummary: null });
+    this.pull();
   }
+
   openBasePicker() { this.setOverlay({ basePicker: { catFilter: 'All' } }); }
   closeBasePicker() { this.setOverlay({ basePicker: null }); }
   setBasePickerCat(cat) { const bp = this.state.basePicker; if (bp) this.setOverlay({ basePicker: { ...bp, catFilter: cat } }); }
@@ -200,26 +198,23 @@ class Store {
       this.set({
         stylistBusy: false, pulled: true, base: baseKey, moodAtPull: st0.mood, slots,
         reveal: slots.length, outfitWorn: false, plannedFromOutfit: false,
-        stylistSummary: { summary: result.summary, styleDirection: result.styleDirection, cautions: result.cautions || [] }
+        stylistSummary: { summary: result.summary, styleDirection: result.styleDirection, cautions: result.cautions || [] }, forceBaseId: null
       });
       if (!slots.some(sl => sl.itemId)) this.flash('No compatible pieces found. Add more photographed items or try another occasion.');
     } catch (e) {
-      this.set({ stylistBusy: false, pulled: false, slots: [], stylistSummary: null });
+      this.set({ stylistBusy: false, pulled: false, slots: [], stylistSummary: null, forceBaseId: null });
       this.flash(e.message || 'Visual outfit building failed. Please try again.');
     }
   }
 
   shuffleSlot(i) {
     if (this.state.outfitWorn) return this.flash('Undo the worn state before changing pieces.');
-    const slots = this.state.slots.slice();
-    const sl = { ...slots[i] };
-    const exclude = slots.filter((x, j) => j !== i && x.itemId).map(x => x.itemId);
-    const next = this.pick(sl.cats, sl.jtype, this.state.mood, exclude, (sl.nonce || 0) + 1);
-    sl.nonce = (sl.nonce || 0) + 1;
-    sl.itemId = next ? next.id : sl.itemId;
-    slots[i] = sl;
-    this.set({ slots, plannedFromOutfit: false, visualReview: null });
+    if (this.state.stylistBusy) return;
+    const slots = this.state.slots.map((sl, index) => ({ ...sl, locked: index !== i && !!sl.itemId }));
+    this.set({ slots, stylistSummary: null });
+    this.pull();
   }
+
   toggleLock(i) {
     const slots = this.state.slots.slice();
     slots[i] = { ...slots[i], locked: !slots[i].locked };

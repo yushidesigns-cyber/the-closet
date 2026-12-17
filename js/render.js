@@ -602,6 +602,7 @@ function renderSheet() {
         profile.appendChild(textField({
           value: Array.isArray(value) ? value.join(', ') : (value || ''),
           placeholder: 'Not identified',
+          focusKey: 'visual-profile-' + key,
           onInput: v => store.updateVisualProfile(key, isList ? v.split(',').map(x => x.trim()).filter(Boolean) : v)
         }));
       });

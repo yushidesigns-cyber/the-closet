@@ -2,7 +2,6 @@ import { CATS, TINT, JTYPES, BASE_MOODS, SUBS, PAIRS, SLOTSETS, BASE_BY_MOOD, BA
   DEFAULT_CLOSET_VIEW, ASSEMBLE_PACE, SEED } from './constants.js?v=18';
 import { kvGet, kvSet, photoPut, photoDelete, photoGet } from './db.js?v=18';
 import { resizeImageToBase64, analyzeInspiration, matchCandidates, evaluateOutfit, analyzeWardrobeItem, styleOutfit } from './claude.js?v=22';
-import { DEFAULT_STYLE_PROFILE } from './style-profile.js?v=1';
 
 const STATE_KEY = 'state';
 
@@ -10,7 +9,7 @@ function freshState() {
   const items = SEED.map((s, i) => ({ id: i + 1, name: s[0], cat: s[1], sub: s[2], moods: s[3], jtype: s[4], wears: s[5], fav: !!s[6], photoId: null }));
   return {
     items, nextId: items.length + 1, deleted: [],
-    personalStyleProfile: JSON.parse(JSON.stringify(DEFAULT_STYLE_PROFILE)),
+    personalStyleProfile: null,
     screen: 'put',
     closetView: DEFAULT_CLOSET_VIEW,
     cat: 'All', sub: null, sort: 'all', moodFilter: null, q: '', openDropdown: null,
@@ -56,6 +55,9 @@ class Store {
     try {
       const saved = await kvGet(STATE_KEY);
       if (saved && typeof saved === 'object') Object.assign(this.state, saved);
+      // Profiles created from the former app-wide example defaults were not user answers.
+      // Only retain profiles explicitly completed through the questionnaire.
+      if (this.state.personalStyleProfile && !this.state.personalStyleProfile.completedAt) this.state.personalStyleProfile = null;
     } catch (e) { console.warn('the-closet: failed to load saved state', e); }
   }
 
@@ -84,6 +86,7 @@ class Store {
   // Update a nested personal-style preference without rebuilding the whole screen
   // on every keystroke. Changes are persisted through the existing local-first store.
   updateStyleProfile(path, value) {
+    if (!this.state.personalStyleProfile) this.state.personalStyleProfile = { version: 1, answers: {} };
     const keys = path.split('.');
     let target = this.state.personalStyleProfile;
     for (let i = 0; i < keys.length - 1; i++) {
@@ -92,6 +95,12 @@ class Store {
     }
     target[keys[keys.length - 1]] = value;
     this._schedulePersist();
+  }
+
+  completeStyleProfile() {
+    if (!this.state.personalStyleProfile) this.state.personalStyleProfile = { version: 1, answers: {} };
+    this.state.personalStyleProfile.completedAt = new Date().toISOString();
+    this.flash('Personal style profile saved on this device.');
   }
 
   flash(msg, undo) {

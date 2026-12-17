@@ -2,6 +2,7 @@ import { CATS, TINT, JTYPES, BASE_MOODS, SUBS, PAIRS, SLOTSETS, BASE_BY_MOOD, BA
   DEFAULT_CLOSET_VIEW, ASSEMBLE_PACE, SEED } from './constants.js?v=18';
 import { kvGet, kvSet, photoPut, photoDelete, photoGet } from './db.js?v=18';
 import { resizeImageToBase64, analyzeInspiration, matchCandidates, evaluateOutfit, analyzeWardrobeItem, styleOutfit } from './claude.js?v=22';
+import { DEFAULT_STYLE_PROFILE } from './style-profile.js?v=1';
 
 const STATE_KEY = 'state';
 
@@ -9,6 +10,7 @@ function freshState() {
   const items = SEED.map((s, i) => ({ id: i + 1, name: s[0], cat: s[1], sub: s[2], moods: s[3], jtype: s[4], wears: s[5], fav: !!s[6], photoId: null }));
   return {
     items, nextId: items.length + 1, deleted: [],
+    personalStyleProfile: JSON.parse(JSON.stringify(DEFAULT_STYLE_PROFILE)),
     screen: 'put',
     closetView: DEFAULT_CLOSET_VIEW,
     cat: 'All', sub: null, sort: 'all', moodFilter: null, q: '', openDropdown: null,
@@ -32,7 +34,7 @@ function freshState() {
 // re-entering them. That does mean the exported file is as sensitive as the
 // key itself; that tradeoff is called out in the Settings copy.
 const PERSIST_KEYS = ['items', 'nextId', 'deleted', 'closetView', 'prefs', 'pairPrefs', 'history',
-  'correct', 'events', 'nextEventId', 'customCats', 'builtInRenames', 'removedCats', 'subs', 'tags', 'claudeApiKey', 'claudeWorkspaceId'];
+  'correct', 'events', 'nextEventId', 'personalStyleProfile', 'customCats', 'builtInRenames', 'removedCats', 'subs', 'tags', 'claudeApiKey', 'claudeWorkspaceId'];
 
 function pickPersisted(state) {
   const out = {};
@@ -78,6 +80,19 @@ class Store {
     }, 200);
   }
   set(patch) { Object.assign(this.state, patch); this.notify(); }
+
+  // Update a nested personal-style preference without rebuilding the whole screen
+  // on every keystroke. Changes are persisted through the existing local-first store.
+  updateStyleProfile(path, value) {
+    const keys = path.split('.');
+    let target = this.state.personalStyleProfile;
+    for (let i = 0; i < keys.length - 1; i++) {
+      if (!target[keys[i]] || typeof target[keys[i]] !== 'object') target[keys[i]] = {};
+      target = target[keys[i]];
+    }
+    target[keys[keys.length - 1]] = value;
+    this._schedulePersist();
+  }
 
   flash(msg, undo) {
     this.timers.forEach(clearTimeout); this.timers = [];

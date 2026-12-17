@@ -332,3 +332,32 @@ img{max-width:100%;display:block}
   .settings-link { padding: 15px 14px; }
   .settings-group { padding: 12px; }
 }
+
+
+/* Personal style profile measurement pickers */
+.profile-height-wheels { display:flex; gap:14px; max-width:340px; margin-top:10px; }
+.profile-wheel-column { display:flex; flex:1; flex-direction:column; gap:6px; }
+.profile-wheel-label { font-size:9px; letter-spacing:.16em; color:#777267; }
+.profile-wheel {
+  width:100%; height:126px; padding:4px 10px; border:1px solid rgba(22,21,15,.18);
+  border-radius:4px; background:rgba(255,255,255,.55); color:#171610; font: 18px Georgia,serif;
+  text-align:center; scroll-snap-type:y mandatory;
+}
+.profile-wheel option { padding:7px; text-align:center; }
+.profile-wheel option:checked { font-weight:700; background:#e5e1d7; color:#a34b36; }
+.profile-measurement-hint,.profile-local-note { font-size:10px; line-height:1.6; color:#777267; margin-top:8px; }
+.profile-ruler-group { margin:22px 0 7px; }
+.profile-ruler-readout { display:flex; align-items:baseline; gap:6px; margin:5px 0 0; }
+.profile-ruler-readout strong { font: 28px Georgia,serif; color:#171610; }
+.profile-ruler-readout span { font-size:10px; color:#777267; }
+.profile-ruler { width:100%; height:28px; margin:8px 0 0; accent-color:#a34b36; cursor:pointer; }
+.profile-ruler-ticks { display:flex; justify-content:space-between; height:12px; padding:0 3px; border-top:1px solid rgba(22,21,15,.2); }
+.profile-ruler-ticks span { height:6px; width:1px; background:#918b7f; }
+.profile-ruler-ticks span.major { height:11px; }
+.profile-ruler-range { display:flex; justify-content:space-between; font-size:9px; color:#8b8579; margin-top:4px; }
+.profile-measurement-optional { display:flex; justify-content:flex-end; margin-top:-2px; }
+.profile-optional-toggle { border:0; background:transparent; padding:4px 0; color:#9b4c39; font-size:10px; letter-spacing:.06em; cursor:pointer; }
+.profile-choice-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:10px; }
+.profile-choice { min-height:42px; padding:9px 11px; border:1px solid rgba(22,21,15,.18); border-radius:4px; background:rgba(255,255,255,.4); color:#514d44; text-align:left; font:inherit; font-size:11px; line-height:1.35; cursor:pointer; }
+.profile-choice.active { border-color:#a34b36; background:rgba(163,75,54,.1); color:#8d3f2e; }
+@media(max-width:560px) { .profile-choice-grid { grid-template-columns:1fr; } }

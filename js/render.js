@@ -487,7 +487,7 @@ function screenSettings() {
   const aiCard = h('div', { class: 'settings-card' });
   aiCard.appendChild(h('div', { class: 'settings-card-title' }, 'Claude fashion match'));
   aiCard.appendChild(h('div', { style: { marginTop: '10px', fontSize: '11px', lineHeight: '1.6', color: '#6B665B' } },
-    'Powers "Match an inspiration photo" on the Outfit screen. Calls Claude directly from this browser using your own key. Included in exported backups so restoring one carries it over — keep that file as private as the key itself.'));
+    'Powers visual outfit evaluation and inspiration matching with Claude Sonnet 5.5. Outfit photos are sent to Anthropic for analysis. Calls Claude directly from this browser using your own key. Included in exported backups so restoring one carries it over — keep that file as private as the key itself.'));
   aiCard.appendChild(h('div', { class: 'field-row' }, [
     textField({ type: 'password', value: s.claudeApiKey, placeholder: 'sk-ant-…', focusKey: 'claude-key', onInput: v => store.mutate(st => { st.claudeApiKey = v; }) }),
     h('button', { class: 'btn btn-primary', onclick: () => { store.set({ claudeApiKey: store.state.claudeApiKey }); store.flash('API key saved.'); } }, 'Save')

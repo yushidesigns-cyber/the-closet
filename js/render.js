@@ -399,7 +399,7 @@ function screenPlanned() {
   return wrap;
 }
 
-function screenSettings() {
+function screenSettingsAll() {
   const s = store.state;
   const wrap = h('div', { class: 'screen-pad' });
   wrap.appendChild(eyebrow('Taxonomy & data'));
@@ -609,6 +609,115 @@ function screenSettings() {
   if (s.dataNote) dataCard.appendChild(h('div', { style: { marginTop: '10px', fontSize: '11px', color: ac() } }, s.dataNote));
   wrap.appendChild(dataCard);
 
+  return wrap;
+}
+
+// Settings is a small section hub. Each control group gets its own page so
+// users never have to scroll through unrelated settings.
+function screenSettings() {
+  const s = store.state;
+  const all = screenSettingsAll();
+  const nodes = Array.from(all.childNodes);
+  const pages = {
+    profile: { title: 'My Style Profile', index: 2, description: 'Build a personal styling profile in a few short steps. Your answers stay on this device.' },
+    categories: { title: 'Wardrobe categories', index: 3, description: 'Rename, add or remove the main categories in your closet.' },
+    subcategories: { title: 'Subcategories', index: 4, description: 'Organise each wardrobe category with its own subcategories.' },
+    tags: { title: 'Occasion & mood tags', index: 5, description: 'Create tags you can use to describe when and how you wear each piece.' },
+    claude: { title: 'Claude fashion match', index: 6, description: 'Connect your Anthropic API key for outfit matching and visual analysis.' },
+    visual: { title: 'Wardrobe visual profiles', index: 7, description: 'Analyse photographed wardrobe pieces and review their visual details.' },
+    data: { title: 'Wardrobe data', index: 8, description: 'Restore deleted pieces, export a backup or import an existing backup.' }
+  };
+  const page = s.settingsPage || 'home';
+  const wrap = h('div', { class: 'screen-pad settings-shell' });
+  const head = h('div', { class: 'settings-page-head' });
+  head.appendChild(eyebrow('The Closet · Settings'));
+  head.appendChild(h('div', { class: 'title-serif', style: { fontSize: '38px', marginTop: '6px' } }, 'Settings'));
+  if (page !== 'home') {
+    const meta = pages[page];
+    head.appendChild(h('button', { class: 'btn btn-ghost', style: { marginTop: '12px', minHeight: '34px', padding: '0 4px', minWidth: 0 }, onclick: () => store.set({ settingsPage: 'home' }) }, '← All settings'));
+    head.appendChild(h('div', { class: 'settings-card-title', style: { marginTop: '14px' } }, meta.title));
+    head.appendChild(h('div', { style: { marginTop: '5px', fontSize: '11.5px', lineHeight: '1.6', color: '#6B665B' } }, meta.description));
+  } else {
+    head.appendChild(h('div', { style: { marginTop: '6px', fontSize: '11.5px', lineHeight: '1.6', color: '#6B665B' } }, 'Choose a section to manage your profile and wardrobe.'));
+  }
+  wrap.appendChild(head);
+
+  function settingLink(title, detail, key, nested) {
+    return h('button', { class: 'settings-link', onclick: () => store.set({ settingsPage: key }) }, [
+      h('div', { class: 'settings-link-copy' }, [
+        h('div', { class: 'settings-link-title' }, title),
+        h('div', { class: 'settings-link-detail' }, detail)
+      ]),
+      h('span', { class: 'settings-link-arrow' }, '↗')
+    ]);
+  }
+  if (page === 'home') {
+    const list = h('div', { class: 'settings-links' });
+    list.appendChild(settingLink('My Style Profile', s.personalStyleProfile?.completedAt ? 'Your personal styling preferences are saved' : 'Create your personal styling profile', 'profile'));
+    list.appendChild(settingLink('Wardrobe categories', store.allCats().length + ' main categories', 'categories'));
+    list.appendChild(settingLink('Subcategories', 'Organise items within each category', 'subcategories'));
+    list.appendChild(settingLink('Occasion & mood tags', s.tags.length + ' custom tags', 'tags'));
+    const claude = h('div', { class: 'settings-group' }, [
+      h('div', { class: 'settings-group-title' }, 'Claude integration'),
+      h('div', { class: 'settings-group-links' }, [
+        settingLink('Claude fashion match', s.claudeApiKey ? 'API key saved on this device' : 'Connect your own Anthropic API key', 'claude'),
+        settingLink('Wardrobe visual profiles', 'Analyse and review photographed items', 'visual')
+      ])
+    ]);
+    list.appendChild(claude);
+    list.appendChild(settingLink('Wardrobe data', 'Backups, restore and recently deleted items', 'data'));
+    wrap.appendChild(list);
+    return wrap;
+  }
+
+  const selected = nodes[pages[page].index];
+  if (!selected) return wrap;
+  if (page === 'profile') {
+    // Keep the existing 44 questions and local autosave, but reveal them in
+    // six manageable chapters instead of one long form.
+    const children = Array.from(selected.childNodes);
+    const questions = children.slice(2, 90);
+    const chapters = [
+      { title: 'Your proportions', note: 'Optional measurements and the fit you want from your clothes.' },
+      { title: 'Fit & silhouettes', note: 'Tell Fashion IQ what feels good and what you prefer to avoid.' },
+      { title: 'Fabrics & colours', note: 'Your preferred materials, colour direction and prints.' },
+      { title: 'Occasions & outfits', note: 'The settings and kinds of outfits you want help with.' },
+      { title: 'Accessories', note: 'Jewellery, footwear, bags and finishing touches.' },
+      { title: 'Your styling approach', note: 'How adventurous Fashion IQ should be and how it should learn.' }
+    ];
+    const perChapter = [5, 9, 8, 8, 6, 8];
+    let offset = 0;
+    const chapterNodes = [];
+    chapters.forEach((chapter, ci) => {
+      const section = h('div', { class: 'profile-chapter' });
+      section.appendChild(h('div', { class: 'profile-chapter-title' }, chapter.title));
+      section.appendChild(h('div', { class: 'profile-chapter-note' }, chapter.note));
+      const count = perChapter[ci] * 2;
+      questions.slice(offset, offset + count).forEach(node => section.appendChild(node));
+      offset += count;
+      chapterNodes.push(section);
+    });
+    const step = Math.max(0, Math.min(chapters.length - 1, s.settingsProfileStep || 0));
+    const progress = h('div', { class: 'profile-progress' }, [
+      h('div', { class: 'profile-progress-label' }, 'Step ' + (step + 1) + ' of ' + chapters.length),
+      h('div', { class: 'profile-progress-track' }, h('div', { class: 'profile-progress-fill', style: { width: ((step + 1) / chapters.length * 100) + '%' } }))
+    ]);
+    selected.insertBefore(progress, children[2]);
+    chapterNodes.forEach((node, i) => { if (i === step) selected.insertBefore(node, children[90]); });
+    // The old footer copy and save action remain available on the last step.
+    const note = children[90], save = children[91];
+    if (note) note.textContent = s.personalStyleProfile?.completedAt ? 'Your answers are saved on this device as you edit them.' : 'You can skip any question. Your answers save on this device as you go.';
+    const controls = h('div', { class: 'profile-step-controls' });
+    controls.appendChild(h('button', { class: 'btn btn-outline', disabled: step === 0, onclick: () => store.set({ settingsProfileStep: step - 1 }) }, 'Back'));
+    if (step < chapters.length - 1) {
+      controls.appendChild(h('button', { class: 'btn btn-primary', onclick: () => store.set({ settingsProfileStep: step + 1 }) }, 'Continue'));
+    } else {
+      controls.appendChild(h('button', { class: 'btn btn-primary', onclick: () => { store.completeStyleProfile(); store.set({ settingsPage: 'home', settingsProfileStep: 0 }); } }, s.personalStyleProfile?.completedAt ? 'Save profile' : 'Finish profile'));
+    }
+    if (note) selected.insertBefore(controls, note);
+    if (save) save.remove();
+  }
+  wrap.appendChild(selected);
   return wrap;
 }
 

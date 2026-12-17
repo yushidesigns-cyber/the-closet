@@ -1,5 +1,5 @@
 import { h, clear } from './dom.js?v=18';
-import { store } from './state.js?v=22';
+import { store } from './state.js?v=23';
 import { getPhotoUrl } from './photos.js?v=18';
 import { exportBackup } from './backup.js?v=18';
 import { CATS, JTYPES, BASE_MOODS, NAV, NAV_ICONS, PAIRS, SLOTSETS, BASE_CATS, APP_VERSION } from './constants.js?v=18';

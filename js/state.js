@@ -1,7 +1,7 @@
 import { CATS, TINT, JTYPES, BASE_MOODS, SUBS, PAIRS, SLOTSETS, BASE_BY_MOOD, BASE_CATS, BASE_KEY_BY_CAT, ACCENT,
   DEFAULT_CLOSET_VIEW, ASSEMBLE_PACE, SEED } from './constants.js?v=18';
 import { kvGet, kvSet, photoPut, photoDelete, photoGet } from './db.js?v=18';
-import { resizeImageToBase64, analyzeInspiration, matchCandidates, evaluateOutfit, analyzeWardrobeItem, styleOutfit } from './claude.js?v=20';
+import { resizeImageToBase64, analyzeInspiration, matchCandidates, evaluateOutfit, analyzeWardrobeItem, styleOutfit } from './claude.js?v=21';
 
 const STATE_KEY = 'state';
 

@@ -405,6 +405,48 @@ function screenSettings() {
   wrap.appendChild(eyebrow('Taxonomy & data'));
   wrap.appendChild(h('div', { class: 'title-serif', style: { fontSize: '40px', marginTop: '6px' } }, 'Settings'));
 
+  // Personal style profile — separate from wardrobe item records.
+  const styleCard = h('div', { class: 'settings-card' });
+  styleCard.appendChild(h('div', { class: 'settings-card-title' }, 'Personal style profile'));
+  styleCard.appendChild(h('div', { style: { marginTop: '8px', fontSize: '11.5px', lineHeight: '1.6', color: '#6B665B' } },
+    'Your styling preferences are saved separately from your clothing. Edit any field below; changes are saved on this device.'));
+  const sp = s.personalStyleProfile || {};
+  const profileFields = [
+    ['body.heightInches', 'Height (inches)', '63', false],
+    ['body.bustInches', 'Bust (inches)', '40', false],
+    ['body.waistInches', 'Waist (inches)', '34', false],
+    ['body.hipInches', 'Hip (inches)', '44', false],
+    ['palette.colourSeason', 'Colour season', 'Dark Autumn', false],
+    ['palette.temperature', 'Colour temperature', 'warm', false],
+    ['fit.preferredNecklines', 'Preferred necklines (comma-separated)', 'V-neck, sweetheart, scoop, square, wrap, draped', true],
+    ['fit.avoidedNecklines', 'Avoided necklines', 'high neck, neck-hugging', true],
+    ['fit.waistAndHipSilhouettes', 'Preferred waist and hip silhouettes', 'fitted waist with flowing fabric over hips, relaxed with waist definition', true],
+    ['fit.hipAndThighFits', 'Preferred hip and thigh fits', 'skim over curves, follow curves, loose and flowing', true],
+    ['fit.dressSilhouettes', 'Preferred dress silhouettes', 'wrap, fit-and-flare, bodycon, straight or relaxed', true],
+    ['fabrics.preferred', 'Preferred fabrics', 'cotton, linen', true],
+    ['fabrics.avoid', 'Fabrics to avoid', 'polyester satin-like finish', true],
+    ['palette.preferredColours', 'Favourite colours', 'burgundy, wine, red, olive, emerald, sage, pink, mauve, lavender', true],
+    ['palette.dislikedColours', 'Colours to avoid', 'neon colours, very cool colours', true],
+    ['prints.preferred', 'Preferred prints and patterns', 'solid colours, small delicate prints, soft florals', true],
+    ['accessories.jewelleryMetal', 'Preferred jewellery metal', 'gold', false],
+    ['stylingApproach.explanationDefault', 'Default outfit explanation', 'brief reason why the pieces work together', false]
+  ];
+  function readStylePath(path) {
+    return path.split('.').reduce((value, key) => value && value[key], sp);
+  }
+  profileFields.forEach(([path, label, fallback, list]) => {
+    const current = readStylePath(path);
+    styleCard.appendChild(h('div', { class: 'sheet-field-label', style: { marginTop: '12px' } }, label));
+    styleCard.appendChild(textField({
+      value: Array.isArray(current) ? current.join(', ') : (current == null ? fallback : String(current)),
+      focusKey: 'style-profile-' + path,
+      onInput: value => store.updateStyleProfile(path, list ? value.split(',').map(x => x.trim()).filter(Boolean) : value)
+    }));
+  });
+  styleCard.appendChild(h('div', { style: { marginTop: '12px', fontSize: '10.5px', lineHeight: '1.5', color: '#8A8579' } },
+    'Your profile also retains your occasion preferences, comfort boundaries, accessories, seasonal choices and feedback rules. These are currently stored as structured preferences and will be connected to outfit generation in the next styling stage.'));
+  wrap.appendChild(styleCard);
+
   // categories
   const catCard = h('div', { class: 'settings-card' });
   catCard.appendChild(h('div', { class: 'settings-card-head' }, [

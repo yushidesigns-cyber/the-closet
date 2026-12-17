@@ -433,6 +433,29 @@ class Store {
     if (photoId && (changedPhoto || !nextProfile || nextProfile.status !== 'ready')) this.analyzeItemVisual(itemId);
     else if (!photoId) this.flash('Add a photo when you are ready for visual analysis.');
   }
+  async analyzeMissingVisualProfiles() {
+    if (this.state.profileBackfill?.running) return;
+    const pending = this.state.items.filter(i => i.photoId && (
+      !i.visualProfile || i.visualProfile.status !== 'ready' ||
+      i.visualProfile.sourcePhotoId !== i.photoId
+    ));
+    if (!pending.length) return this.flash('All photographed pieces already have visual profiles.');
+    if (!(this.state.claudeApiKey || '').trim()) return this.flash('Add your Claude API key in Settings first.');
+    this.set({ profileBackfill: { running: true, done: 0, total: pending.length, failed: 0 } });
+    let failed = 0;
+    for (let index = 0; index < pending.length; index++) {
+      const item = this.byId(pending[index].id);
+      if (!item || !item.photoId) continue;
+      await this.analyzeItemVisual(item.id);
+      if (this.byId(item.id)?.visualProfile?.status === 'failed') failed++;
+      this.set({ profileBackfill: { running: true, done: index + 1, total: pending.length, failed } });
+    }
+    this.set({ profileBackfill: { running: false, done: pending.length, total: pending.length, failed } });
+    this.flash(failed
+      ? 'Profile analysis finished. ' + failed + ' piece(s) need a retry.'
+      : 'Visual profiles updated for ' + pending.length + ' pieces.');
+  }
+
   async analyzeItemVisual(itemId) {
     const apiKey = (this.state.claudeApiKey || '').trim();
     const workspaceId = (this.state.claudeWorkspaceId || '').trim() || undefined;

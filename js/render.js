@@ -683,50 +683,51 @@ function screenSettings() {
     return wrap;
   }
   if (page === 'profile') {
-    // Keep the existing 44 questions and local autosave, but reveal them in
-    // six manageable chapters instead of one long form.
-    const children = Array.from(selected.childNodes);
-    const questions = children.slice(2, 90);
+    const profile = s.personalStyleProfile || {};
+    const answers = profile;
+    const fields = [{"path":"body.heightInches","question":"How tall are you? (inches)","placeholder":"e.g. 63","list":false},{"path":"body.bustInches","question":"What is your bust measurement? (inches)","placeholder":"Optional","list":false},{"path":"body.waistInches","question":"What is your waist measurement? (inches)","placeholder":"Optional","list":false},{"path":"body.hipInches","question":"What is your hip measurement? (inches)","placeholder":"Optional","list":false},{"path":"body.fitGoals","question":"What would you like your outfits to emphasise?","placeholder":"e.g. define waist, balance proportions, accentuate curves","list":true},{"path":"fit.waistAndHipSilhouettes","question":"How do you like clothes to fit at the waist and hips?","placeholder":"Describe preferred fits","list":true},{"path":"fit.hipAndThighFits","question":"How should bottoms fit around your hips and thighs?","placeholder":"e.g. skim, fitted, flowing","list":true},{"path":"fit.preferredNecklines","question":"Which necklines do you enjoy?","placeholder":"e.g. V-neck, scoop, square, wrap","list":true},{"path":"fit.avoidedNecklines","question":"Which necklines or cuts do you avoid?","placeholder":"Optional","list":true},{"path":"fit.croppedTops","question":"How do you feel about cropped tops?","placeholder":"Your preference","list":false},{"path":"fit.bottomRise","question":"Which bottom rises do you prefer?","placeholder":"e.g. mid-rise, high-rise","list":true},{"path":"fit.dressSilhouettes","question":"Which dress silhouettes do you enjoy?","placeholder":"e.g. wrap, fit-and-flare, bodycon","list":true},{"path":"fit.exposureComfort","question":"How comfortable are you showing midriff, back, shoulders, arms and legs?","placeholder":"Describe any boundaries","list":true},{"path":"fit.bustSupport","question":"What kind of bust support or room do you prefer?","placeholder":"Depends on garment, or describe","list":false},{"path":"fabrics.preferred","question":"Which fabrics do you enjoy wearing?","placeholder":"e.g. cotton, linen, silk","list":true},{"path":"fabrics.avoid","question":"Which fabrics or finishes do you dislike?","placeholder":"e.g. clingy, stiff, satin-like polyester","list":true},{"path":"fabrics.construction","question":"Do you prefer structured, soft, draped or a mix?","placeholder":"Describe what you like","list":false},{"path":"fabrics.layering","question":"How do you feel about layering?","placeholder":"Consider your climate","list":false},{"path":"palette.colourSeason","question":"Do you know your colour season?","placeholder":"Optional, e.g. Dark Autumn","list":false},{"path":"palette.temperature","question":"Do you prefer warm, cool or neutral colours?","placeholder":"Your preference","list":false},{"path":"palette.preferredColours","question":"Which colours do you love wearing?","placeholder":"List favourite colours","list":true},{"path":"palette.dislikedColours","question":"Which colours do you avoid?","placeholder":"List colours or shades","list":true},{"path":"palette.styling","question":"How do you like colours combined?","placeholder":"e.g. tonal, harmonious, colour blocking, neutrals","list":true},{"path":"prints.preferred","question":"What prints and patterns do you enjoy?","placeholder":"e.g. solids, delicate prints, florals","list":true},{"path":"occasions.priorities","question":"What occasions should Fashion IQ style for?","placeholder":"e.g. work, brunch, parties, ethnic wear, travel","list":true},{"path":"occasions.daytimeEffort","question":"How dressed up do you like to be for daytime occasions?","placeholder":"Your preference","list":false},{"path":"occasions.dinnerDirection","question":"What is your preferred direction for evening outfits?","placeholder":"e.g. elegant, relaxed, glamorous","list":false},{"path":"occasions.partyDetails","question":"Are there party details you enjoy or avoid?","placeholder":"e.g. shimmer, sequins, sheer fabrics","list":true},{"path":"occasions.ethnicWear.mostWorn","question":"Which Indian outfits do you wear most?","placeholder":"e.g. sarees, suits, kurtas, lehengas","list":true},{"path":"occasions.ethnicWear.everyday","question":"How do you prefer everyday ethnic styling?","placeholder":"e.g. contemporary, traditional, fusion","list":false},{"path":"occasions.ethnicWear.formalOrSpecial","question":"How do you prefer formal or special ethnic styling?","placeholder":"e.g. traditional, contemporary, fusion","list":false},{"path":"occasions.travel","question":"What matters most in travel outfits?","placeholder":"e.g. comfort, rewearing, versatility","list":true},{"path":"accessories.jewelleryMetal","question":"Which jewellery metals do you prefer?","placeholder":"e.g. gold, silver, rose gold, mixed","list":false},{"path":"accessories.jewelleryStyle","question":"What jewellery styles do you enjoy?","placeholder":"Depends on the outfit, or describe","list":false},{"path":"accessories.beltsAndStylingDetails","question":"Which accessories do you enjoy?","placeholder":"e.g. belts, scarves, hair accessories","list":true},{"path":"accessories.footwear","question":"Which footwear styles do you wear?","placeholder":"e.g. heels, flats, sneakers, boots","list":true},{"path":"accessories.bags","question":"Which bag styles do you use?","placeholder":"e.g. handbags, shoulder bags, totes","list":true},{"path":"accessories.heelHeight","question":"Do you have any heel-height or comfort limits?","placeholder":"Optional","list":false},{"path":"stylingApproach.generationDirections","question":"How adventurous should outfit suggestions be?","placeholder":"e.g. safe, experimental, bold, a mix","list":true},{"path":"stylingApproach.wardrobeFirst","question":"Should Fashion IQ prioritise clothes you already own?","placeholder":"Yes / no and any details","list":false},{"path":"stylingApproach.discovery","question":"Are you open to discovering unfamiliar combinations?","placeholder":"Describe how adventurous you want to be","list":false},{"path":"stylingApproach.explanationDefault","question":"How much explanation do you want with each outfit?","placeholder":"Brief reasoning by default, or describe","list":false},{"path":"stylingApproach.seasonControl","question":"Which seasonal styling options do you need?","placeholder":"e.g. summer, winter, all seasons","list":true},{"path":"learning.ratingOptions","question":"How would you like to give outfit feedback?","placeholder":"e.g. Loved it, Liked it, Not for me","list":true}];
     const chapters = [
-      { title: 'Your proportions', note: 'Optional measurements and the fit you want from your clothes.' },
-      { title: 'Fit & silhouettes', note: 'Tell Fashion IQ what feels good and what you prefer to avoid.' },
-      { title: 'Fabrics & colours', note: 'Your preferred materials, colour direction and prints.' },
-      { title: 'Occasions & outfits', note: 'The settings and kinds of outfits you want help with.' },
-      { title: 'Accessories', note: 'Jewellery, footwear, bags and finishing touches.' },
-      { title: 'Your styling approach', note: 'How adventurous Fashion IQ should be and how it should learn.' }
+      { title: 'Your proportions', note: 'Optional measurements and the fit you want from your clothes.', range: [0, 5] },
+      { title: 'Fit & silhouettes', note: 'Tell Fashion IQ what feels good and what you prefer to avoid.', range: [5, 14] },
+      { title: 'Fabrics & colours', note: 'Your preferred materials, colour direction and prints.', range: [14, 24] },
+      { title: 'Occasions & outfits', note: 'The settings and kinds of outfits you want help with.', range: [24, 32] },
+      { title: 'Accessories', note: 'Jewellery, footwear, bags and finishing touches.', range: [32, 38] },
+      { title: 'Your styling approach', note: 'How adventurous Fashion IQ should be and how it should learn.', range: [38, 44] }
     ];
-    const perChapter = [5, 9, 8, 8, 6, 8];
-    let offset = 0;
-    const chapterNodes = [];
-    chapters.forEach((chapter, ci) => {
-      const section = h('div', { class: 'profile-chapter' });
-      section.appendChild(h('div', { class: 'profile-chapter-title' }, chapter.title));
-      section.appendChild(h('div', { class: 'profile-chapter-note' }, chapter.note));
-      const count = perChapter[ci] * 2;
-      questions.slice(offset, offset + count).forEach(node => section.appendChild(node));
-      offset += count;
-      chapterNodes.push(section);
-    });
-    const step = Math.max(0, Math.min(chapters.length - 1, s.settingsProfileStep || 0));
-    const progress = h('div', { class: 'profile-progress' }, [
-      h('div', { class: 'profile-progress-label' }, 'Step ' + (step + 1) + ' of ' + chapters.length),
-      h('div', { class: 'profile-progress-track' }, h('div', { class: 'profile-progress-fill', style: { width: ((step + 1) / chapters.length * 100) + '%' } }))
-    ]);
-    selected.insertBefore(progress, children[2] || null);
-    chapterNodes.forEach((node, i) => { if (i === step) selected.insertBefore(node, children[90] || null); });
-    // The old footer copy and save action remain available on the last step.
-    const note = children[90], save = children[91];
-    if (note) note.textContent = s.personalStyleProfile?.completedAt ? 'Your answers are saved on this device as you edit them.' : 'You can skip any question. Your answers save on this device as you go.';
-    const controls = h('div', { class: 'profile-step-controls' });
-    controls.appendChild(h('button', { class: 'btn btn-outline', disabled: step === 0, onclick: () => store.set({ settingsProfileStep: step - 1 }) }, 'Back'));
-    if (step < chapters.length - 1) {
-      controls.appendChild(h('button', { class: 'btn btn-primary', onclick: () => store.set({ settingsProfileStep: step + 1 }) }, 'Continue'));
-    } else {
-      controls.appendChild(h('button', { class: 'btn btn-primary', onclick: () => { store.completeStyleProfile(); store.set({ settingsPage: 'home', settingsProfileStep: 0 }); } }, s.personalStyleProfile?.completedAt ? 'Save profile' : 'Finish profile'));
+    const step = Math.max(0, Math.min(chapters.length - 1, Number(s.settingsProfileStep) || 0));
+    const chapter = chapters[step];
+    function readPath(path) {
+      return path.split('.').reduce((value, key) => value && value[key], answers);
     }
-    if (note) selected.insertBefore(controls, note);
-    else selected.appendChild(controls);
-    if (save) save.remove();
+    const card = h('div', { class: 'settings-card profile-form-card' });
+    card.appendChild(h('div', { class: 'profile-progress' }, [
+      h('div', { class: 'profile-progress-label' }, 'STEP ' + (step + 1) + ' OF ' + chapters.length),
+      h('div', { class: 'profile-progress-track' }, h('div', { class: 'profile-progress-fill', style: { width: ((step + 1) / chapters.length * 100) + '%' } }))
+    ]));
+    card.appendChild(h('div', { class: 'profile-chapter-title' }, chapter.title));
+    card.appendChild(h('div', { class: 'profile-chapter-note' }, chapter.note));
+    fields.slice(chapter.range[0], chapter.range[1]).forEach(field => {
+      const value = readPath(field.path);
+      card.appendChild(h('div', { class: 'profile-question' }, [
+        h('div', { class: 'sheet-field-label', style: { lineHeight: '1.45' } }, field.question),
+        textField({
+          value: Array.isArray(value) ? value.join(', ') : (value == null ? '' : String(value)),
+          placeholder: field.placeholder,
+          focusKey: 'style-profile-' + field.path,
+          onInput: next => store.updateStyleProfile(field.path, field.list ? next.split(',').map(x => x.trim()).filter(Boolean) : (field.path.startsWith('body.') && field.path.endsWith('Inches') ? (next.trim() === '' ? null : Number(next)) : next))
+        })
+      ]));
+    });
+    card.appendChild(h('div', { class: 'profile-step-controls' }, [
+      h('button', { class: 'btn btn-outline', onclick: () => store.set({ settingsPage: 'home', settingsProfileStep: 0 }) }, 'Exit'),
+      h('button', { class: 'btn btn-outline', disabled: step === 0, onclick: () => store.set({ settingsProfileStep: step - 1 }) }, 'Back'),
+      step < chapters.length - 1
+        ? h('button', { class: 'btn btn-primary', onclick: () => store.set({ settingsProfileStep: step + 1 }) }, 'Continue')
+        : h('button', { class: 'btn btn-primary', onclick: () => { store.completeStyleProfile(); store.set({ settingsPage: 'home', settingsProfileStep: 0 }); } }, profile.completedAt ? 'Save profile' : 'Finish')
+    ]));
+    card.appendChild(h('div', { class: 'profile-local-note' }, profile.completedAt ? 'Your answers are saved on this device as you edit them.' : 'You can skip any question. Your answers save on this device as you go.'));
+    wrap.appendChild(card);
+    return wrap;
   }
   wrap.appendChild(selected);
   return wrap;

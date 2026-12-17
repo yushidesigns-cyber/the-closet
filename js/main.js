@@ -1,7 +1,7 @@
 import { store } from './state.js?v=25';
 import { renderApp, renderOverlaysOnly } from './render.js?v=25';
 import { onPhotoReady } from './photos.js?v=18';
-import { importBackupFile } from './backup.js?v=19';
+import { importBackupFile } from './backup.js?v=20';
 
 const root = document.getElementById('app');
 

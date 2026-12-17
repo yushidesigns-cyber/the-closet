@@ -1,7 +1,7 @@
 import { CATS, TINT, JTYPES, BASE_MOODS, SUBS, PAIRS, SLOTSETS, BASE_BY_MOOD, BASE_CATS, BASE_KEY_BY_CAT, ACCENT,
   DEFAULT_CLOSET_VIEW, ASSEMBLE_PACE, SEED } from './constants.js?v=18';
 import { kvGet, kvSet, photoPut, photoDelete, photoGet } from './db.js?v=18';
-import { resizeImageToBase64, analyzeInspiration, matchCandidates } from './claude.js?v=18';
+import { resizeImageToBase64, analyzeInspiration, matchCandidates, evaluateOutfit } from './claude.js?v=19';
 
 const STATE_KEY = 'state';
 
@@ -20,7 +20,7 @@ function freshState() {
     customCats: [], catEdit: false, builtInRenames: {}, removedCats: [],
     subs: JSON.parse(JSON.stringify(SUBS)), tags: ['Wedding', 'Vacation', 'Date night', 'Temple'],
     newCat: '', newSub: '', newTag: '', settingsParent: 'Sarees', dataNote: '',
-    claudeApiKey: '', claudeWorkspaceId: '', inspo: null, basePicker: null
+    claudeApiKey: '', claudeWorkspaceId: '', inspo: null, basePicker: null, visualReview: null, visualReviewBusy: false
   };
 }
 
@@ -447,6 +447,38 @@ class Store {
     if (s.sort === 'most') list = list.slice().sort((a, b) => b.wears - a.wears);
     if (s.sort === 'least') list = list.slice().sort((a, b) => a.wears - b.wears);
     return list;
+  }
+
+  // ── visual outfit evaluation (Claude Vision) ──
+  async evaluateCurrentOutfit() {
+    if (this.state.visualReviewBusy) return;
+    const slots = this.state.slots.filter(sl => sl.itemId);
+    if (slots.length < 2) return this.flash('Add at least two pieces to evaluate an outfit.');
+    const apiKey = (this.state.claudeApiKey || '').trim();
+    const workspaceId = (this.state.claudeWorkspaceId || '').trim() || undefined;
+    if (!apiKey) return this.flash('Add a Claude API key in Settings first.');
+    this.set({ visualReviewBusy: true, visualReview: null });
+    try {
+      const outfit = [];
+      for (const sl of slots) {
+        const it = this.byId(sl.itemId);
+        if (!it) continue;
+        const piece = {
+          label: sl.label, name: it.name, category: it.cat, sub: it.sub || it.jtype,
+          moods: it.moods || [], fav: !!it.fav, wears: it.wears || 0
+        };
+        if (it.photoId) {
+          const blob = await photoGet(it.photoId);
+          if (blob) Object.assign(piece, await resizeImageToBase64(blob, 650));
+        }
+        outfit.push(piece);
+      }
+      const result = await evaluateOutfit(apiKey, outfit, this.state.mood, workspaceId);
+      this.set({ visualReview: { ...result, itemIds: slots.map(sl => sl.itemId), ts: Date.now() }, visualReviewBusy: false });
+    } catch (e) {
+      this.set({ visualReviewBusy: false });
+      this.flash(e.message || 'Could not evaluate this outfit.');
+    }
   }
 
   // ── inspiration match (Claude vision) ──

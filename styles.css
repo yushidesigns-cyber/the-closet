@@ -442,3 +442,22 @@ img{max-width:100%;display:block}
     box-shadow:0 -8px 22px rgba(22,21,15,.07);
   }
 }
+/* Stronger section state and pinned section navigation for Fashion IQ. */
+.fiq-onboarding .fiq-header {
+  position:sticky !important;
+  top:0 !important;
+  z-index:45 !important;
+  background:var(--fiq-bg) !important;
+  box-shadow:0 5px 12px rgba(36,35,31,.05);
+}
+.fiq-onboarding .fiq-tabs button.on {
+  background:var(--fiq-accent) !important;
+  border:1.5px solid var(--fiq-accent) !important;
+  color:#fff !important;
+  font-weight:600;
+  box-shadow:inset 0 -3px 0 rgba(0,0,0,.12);
+}
+.fiq-onboarding .fiq-tabs button.done:not(.on) {
+  border-color:#9A9A7A;
+  background:#E4E3D8;
+}

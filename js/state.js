@@ -389,7 +389,8 @@ class Store {
     }
     const changedPhoto = !!sh.pendingBlob;
     const current = this.byId(itemId);
-    const nextProfile = changedPhoto ? null : (sh.visualProfile || current.visualProfile || null);
+    const previousProfile = sh.visualProfile || current.visualProfile || null;
+    const nextProfile = changedPhoto ? { status: 'pending', attributes: null, overrides: (previousProfile && previousProfile.overrides) || {}, note: 'Photo changed. A fresh visual profile is needed.' } : previousProfile;
     this.state.items = this.state.items.map(i => i.id === itemId ? { ...i, visualProfile: nextProfile } : i);
     this.set({ sheet: { ...sh, id: itemId, photoId, pendingBlob: null, photoPreviewUrl: null, visualProfile: nextProfile, saved: true }, closetView: DEFAULT_CLOSET_VIEW });
     this.flash(sh.id ? 'Piece saved.' : 'Added to the closet.');

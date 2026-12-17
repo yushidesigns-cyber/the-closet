@@ -142,7 +142,7 @@ class Store {
     const mood = (item.moods && item.moods[0]) || this.state.mood;
     this.state.mood = mood;
     this.state.forceBaseId = itemId;
-    this.set({ basePicker: null, mood, stylistSummary: null });
+    this.set({ basePicker: null, mood, stylistSummary: null, pulled: false, slots: [], moodAtPull: null });
     this.pull();
   }
 

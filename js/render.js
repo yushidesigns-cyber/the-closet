@@ -405,76 +405,74 @@ function screenSettings() {
   wrap.appendChild(eyebrow('Taxonomy & data'));
   wrap.appendChild(h('div', { class: 'title-serif', style: { fontSize: '40px', marginTop: '6px' } }, 'Settings'));
 
-  // Personal style profile — separate from wardrobe item records.
+  // Personal style questionnaire. Each user creates their own local profile.
   const styleCard = h('div', { class: 'settings-card' });
   styleCard.appendChild(h('div', { class: 'settings-card-title' }, 'Personal style profile'));
   styleCard.appendChild(h('div', { style: { marginTop: '8px', fontSize: '11.5px', lineHeight: '1.6', color: '#6B665B' } },
-    'Your styling preferences are saved separately from your clothing. Edit any field below; changes are saved on this device.'));
+    'Answer these questions to teach Fashion IQ how you like to dress. Your answers stay in this browser on this device. Nothing is pre-filled for you.'));
   const sp = s.personalStyleProfile || {};
   const profileFields = [
-    ['body.heightInches', 'Height (inches)', '63', false],
-    ['body.bustInches', 'Bust (inches)', '40', false],
-    ['body.waistInches', 'Waist (inches)', '34', false],
-    ['body.hipInches', 'Hip (inches)', '44', false],
-    ['palette.colourSeason', 'Colour season', 'Dark Autumn', false],
-    ['palette.temperature', 'Colour temperature', 'warm', false],
-    ['fit.preferredNecklines', 'Preferred necklines (comma-separated)', 'V-neck, sweetheart, scoop, square, wrap, draped', true],
-    ['fit.avoidedNecklines', 'Avoided necklines', 'high neck, neck-hugging', true],
-    ['fit.waistAndHipSilhouettes', 'Preferred waist and hip silhouettes', 'fitted waist with flowing fabric over hips, relaxed with waist definition', true],
-    ['fit.hipAndThighFits', 'Preferred hip and thigh fits', 'skim over curves, follow curves, loose and flowing', true],
-    ['fit.dressSilhouettes', 'Preferred dress silhouettes', 'wrap, fit-and-flare, bodycon, straight or relaxed', true],
-    ['fit.bottomRise', 'Preferred bottom rise', 'mid-rise, high-rise', true],
-    ['fit.sleeves', 'Sleeve preference', 'depends on outfit and occasion', false],
-    ['fit.croppedTops', 'Cropped top preference', 'likes, especially with high-rise bottoms', false],
-    ['fit.bustSupport', 'Bust support preference', 'depends on garment', false],
-    ['fit.exposureComfort.midriff', 'Midriff comfort', 'comfortable', false],
-    ['fit.exposureComfort.back', 'Back exposure comfort', 'comfortable', false],
-    ['fit.exposureComfort.shoulders', 'Shoulder exposure comfort', 'comfortable', false],
-    ['fit.exposureComfort.arms', 'Arm exposure comfort', 'comfortable', false],
-    ['fit.exposureComfort.legs', 'Leg exposure comfort', 'comfortable', false],
-    ['fabrics.preferred', 'Preferred fabrics', 'cotton, linen', true],
-    ['fabrics.avoid', 'Fabrics to avoid', 'polyester satin-like finish', true],
-    ['fabrics.layering', 'Layering preference', 'limited in warm climate', false],
-    ['palette.preferredColours', 'Favourite colours', 'burgundy, wine, red, olive, emerald, sage, pink, mauve, lavender', true],
-    ['palette.dislikedColours', 'Colours to avoid', 'neon colours, very cool colours', true],
-    ['palette.styling', 'Colour styling preferences', 'harmonious palettes, neutrals with colour accents, tonal outfits', true],
-    ['prints.preferred', 'Preferred prints and patterns', 'solid colours, small delicate prints, soft florals', true],
-    ['occasions.priorities', 'Styling occasions', 'lunches, brunches and coffee dates, dinner dates and evening outings, parties, birthdays and celebrations, Indian ethnic wear, travel and holidays', true],
-    ['occasions.daytimeEffort', 'Daytime outfit effort', 'medium-high, venue-dependent', false],
-    ['occasions.dinnerDirection', 'Dinner styling direction', 'elegance', false],
-    ['occasions.partyDetails', 'Party styling elements', 'sequins, shimmer, sheer fabrics, statement silhouettes', true],
-    ['occasions.ethnicWear.mostWorn', 'Most-worn ethnic wear', 'sarees, suits', true],
-    ['occasions.ethnicWear.everyday', 'Everyday ethnic styling', 'contemporary', false],
-    ['occasions.ethnicWear.formalOrSpecial', 'Formal and special ethnic styling', 'traditional', false],
-    ['occasions.travel', 'Travel outfit priorities', 'comfort, rewearable pieces, mix-and-match versatility, photographs well', true],
-    ['accessories.jewelleryMetal', 'Preferred jewellery metal', 'gold', false],
-    ['accessories.jewelleryStyle', 'Jewellery styling preference', 'depends on clothing', false],
-    ['accessories.beltsAndStylingDetails', 'Accessories you enjoy', 'belts, scarves, hair accessories, sunglasses', true],
-    ['accessories.footwear', 'Footwear preference', 'all owned styles; choose by outfit and occasion', false],
-    ['accessories.bags', 'Bag styles', 'handbags, shoulder bags, totes, other owned bags', true],
-    ['accessories.leastPreferredBag', 'Least preferred bag', 'clutch', false],
-    ['accessories.heelHeight', 'Heel height preference', 'no fixed restriction', false],
-    ['stylingApproach.generationDirections', 'Outfit directions', 'safe, experimental, bold', true],
-    ['stylingApproach.discovery', 'Style discovery preference', 'open to unfamiliar combinations and learning how to dress for occasions', false],
-    ['stylingApproach.seasonControl', 'Season options', 'summer, winter', true],
-    ['stylingApproach.explanationDefault', 'Default outfit explanation', 'brief reason why the pieces work together', false],
-    ['stylingApproach.expandableExplanation', 'Expanded styling explanation', 'styling instructions including tucking, draping, sleeves, jewellery and footwear', false],
-    ['learning.ratingOptions', 'Outfit feedback options', 'Loved it, Liked it, Not for me, Would change something', true]
+    ['body.heightInches', 'How tall are you? (inches)', 'e.g. 63', false],
+    ['body.bustInches', 'What is your bust measurement? (inches)', 'Optional', false],
+    ['body.waistInches', 'What is your waist measurement? (inches)', 'Optional', false],
+    ['body.hipInches', 'What is your hip measurement? (inches)', 'Optional', false],
+    ['body.fitGoals', 'What would you like your outfits to emphasise?', 'e.g. define waist, balance proportions, accentuate curves', true],
+    ['fit.waistAndHipSilhouettes', 'How do you like clothes to fit at the waist and hips?', 'Describe preferred fits', true],
+    ['fit.hipAndThighFits', 'How should bottoms fit around your hips and thighs?', 'e.g. skim, fitted, flowing', true],
+    ['fit.preferredNecklines', 'Which necklines do you enjoy?', 'e.g. V-neck, scoop, square, wrap', true],
+    ['fit.avoidedNecklines', 'Which necklines or cuts do you avoid?', 'Optional', true],
+    ['fit.croppedTops', 'How do you feel about cropped tops?', 'Your preference', false],
+    ['fit.bottomRise', 'Which bottom rises do you prefer?', 'e.g. mid-rise, high-rise', true],
+    ['fit.dressSilhouettes', 'Which dress silhouettes do you enjoy?', 'e.g. wrap, fit-and-flare, bodycon', true],
+    ['fit.exposureComfort', 'How comfortable are you showing midriff, back, shoulders, arms and legs?', 'Describe any boundaries', true],
+    ['fit.bustSupport', 'What kind of bust support or room do you prefer?', 'Depends on garment, or describe', false],
+    ['fabrics.preferred', 'Which fabrics do you enjoy wearing?', 'e.g. cotton, linen, silk', true],
+    ['fabrics.avoid', 'Which fabrics or finishes do you dislike?', 'e.g. clingy, stiff, satin-like polyester', true],
+    ['fabrics.construction', 'Do you prefer structured, soft, draped or a mix?', 'Describe what you like', false],
+    ['fabrics.layering', 'How do you feel about layering?', 'Consider your climate', false],
+    ['palette.colourSeason', 'Do you know your colour season?', 'Optional, e.g. Dark Autumn', false],
+    ['palette.temperature', 'Do you prefer warm, cool or neutral colours?', 'Your preference', false],
+    ['palette.preferredColours', 'Which colours do you love wearing?', 'List favourite colours', true],
+    ['palette.dislikedColours', 'Which colours do you avoid?', 'List colours or shades', true],
+    ['palette.styling', 'How do you like colours combined?', 'e.g. tonal, harmonious, colour blocking, neutrals', true],
+    ['prints.preferred', 'What prints and patterns do you enjoy?', 'e.g. solids, delicate prints, florals', true],
+    ['occasions.priorities', 'What occasions should Fashion IQ style for?', 'e.g. work, brunch, parties, ethnic wear, travel', true],
+    ['occasions.daytimeEffort', 'How dressed up do you like to be for daytime occasions?', 'Your preference', false],
+    ['occasions.dinnerDirection', 'What is your preferred direction for evening outfits?', 'e.g. elegant, relaxed, glamorous', false],
+    ['occasions.partyDetails', 'Are there party details you enjoy or avoid?', 'e.g. shimmer, sequins, sheer fabrics', true],
+    ['occasions.ethnicWear.mostWorn', 'Which Indian outfits do you wear most?', 'e.g. sarees, suits, kurtas, lehengas', true],
+    ['occasions.ethnicWear.everyday', 'How do you prefer everyday ethnic styling?', 'e.g. contemporary, traditional, fusion', false],
+    ['occasions.ethnicWear.formalOrSpecial', 'How do you prefer formal or special ethnic styling?', 'e.g. traditional, contemporary, fusion', false],
+    ['occasions.travel', 'What matters most in travel outfits?', 'e.g. comfort, rewearing, versatility', true],
+    ['accessories.jewelleryMetal', 'Which jewellery metals do you prefer?', 'e.g. gold, silver, rose gold, mixed', false],
+    ['accessories.jewelleryStyle', 'What jewellery styles do you enjoy?', 'Depends on the outfit, or describe', false],
+    ['accessories.beltsAndStylingDetails', 'Which accessories do you enjoy?', 'e.g. belts, scarves, hair accessories', true],
+    ['accessories.footwear', 'Which footwear styles do you wear?', 'e.g. heels, flats, sneakers, boots', true],
+    ['accessories.bags', 'Which bag styles do you use?', 'e.g. handbags, shoulder bags, totes', true],
+    ['accessories.heelHeight', 'Do you have any heel-height or comfort limits?', 'Optional', false],
+    ['stylingApproach.generationDirections', 'How adventurous should outfit suggestions be?', 'e.g. safe, experimental, bold, a mix', true],
+    ['stylingApproach.wardrobeFirst', 'Should Fashion IQ prioritise clothes you already own?', 'Yes / no and any details', false],
+    ['stylingApproach.discovery', 'Are you open to discovering unfamiliar combinations?', 'Describe how adventurous you want to be', false],
+    ['stylingApproach.explanationDefault', 'How much explanation do you want with each outfit?', 'Brief reasoning by default, or describe', false],
+    ['stylingApproach.seasonControl', 'Which seasonal styling options do you need?', 'e.g. summer, winter, all seasons', true],
+    ['learning.ratingOptions', 'How would you like to give outfit feedback?', 'e.g. Loved it, Liked it, Not for me', true]
   ];
   function readStylePath(path) {
     return path.split('.').reduce((value, key) => value && value[key], sp);
   }
-  profileFields.forEach(([path, label, fallback, list]) => {
+  profileFields.forEach(([path, question, placeholder, list]) => {
     const current = readStylePath(path);
-    styleCard.appendChild(h('div', { class: 'sheet-field-label', style: { marginTop: '12px' } }, label));
+    styleCard.appendChild(h('div', { class: 'sheet-field-label', style: { marginTop: '13px', lineHeight: '1.45' } }, question));
     styleCard.appendChild(textField({
-      value: Array.isArray(current) ? current.join(', ') : (current == null ? fallback : String(current)),
+      value: Array.isArray(current) ? current.join(', ') : (current == null ? '' : String(current)),
+      placeholder,
       focusKey: 'style-profile-' + path,
-      onInput: value => store.updateStyleProfile(path, list ? value.split(',').map(x => x.trim()).filter(Boolean) : (path.startsWith('body.') ? (value.trim() === '' ? null : Number(value)) : value))
+      onInput: value => store.updateStyleProfile(path, list ? value.split(',').map(x => x.trim()).filter(Boolean) : (path.startsWith('body.') && path.endsWith('Inches') ? (value.trim() === '' ? null : Number(value)) : value))
     }));
   });
-  styleCard.appendChild(h('div', { style: { marginTop: '12px', fontSize: '10.5px', lineHeight: '1.5', color: '#8A8579' } },
-    'Your profile also retains your occasion preferences, comfort boundaries, accessories, seasonal choices and feedback rules. These are currently stored as structured preferences and will be connected to outfit generation in the next styling stage.'));
+  styleCard.appendChild(h('div', { style: { marginTop: '14px', fontSize: '10.5px', lineHeight: '1.55', color: '#8A8579' } },
+    sp.completedAt ? 'Your profile is saved locally. You can return and change any answer.' : 'You can skip questions you are unsure about. Your answers are saved locally as you go.'));
+  styleCard.appendChild(h('button', { class: 'btn btn-primary btn-block', style: { marginTop: '14px' }, onclick: () => store.completeStyleProfile() }, sp.completedAt ? 'Save profile changes' : 'Save my style profile'));
   wrap.appendChild(styleCard);
 
   // categories

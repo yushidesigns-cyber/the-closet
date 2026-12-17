@@ -211,3 +211,47 @@ export async function evaluateOutfit(apiKey, outfit, mood, workspaceId) {
   };
   return callClaude(apiKey, body, workspaceId);
 }
+
+
+// Build a structured visual profile from one real wardrobe photo.
+export async function analyzeWardrobeItem(apiKey, base64, mediaType, item, workspaceId) {
+  const schema = {
+    type: 'object',
+    properties: {
+      garmentType: { type: 'string' },
+      subtype: { type: 'string' },
+      primaryColors: { type: 'array', items: { type: 'string' } },
+      secondaryColors: { type: 'array', items: { type: 'string' } },
+      pattern: { type: 'string' },
+      print: { type: 'string' },
+      texture: { type: 'string' },
+      fabricAppearance: { type: 'string' },
+      fit: { type: 'string' },
+      silhouette: { type: 'string' },
+      shape: { type: 'string' },
+      formality: { type: 'string', enum: ['Very casual', 'Casual', 'Smart casual', 'Formal', 'Occasionwear', 'Unclear'] },
+      occasions: { type: 'array', items: { type: 'string' } },
+      styleTraits: { type: 'array', items: { type: 'string' } },
+      visualNotes: { type: 'string' },
+      uncertain: { type: 'array', items: { type: 'string' } }
+    },
+    required: ['garmentType','subtype','primaryColors','secondaryColors','pattern','print','texture','fabricAppearance','fit','silhouette','shape','formality','occasions','styleTraits','visualNotes','uncertain'],
+    additionalProperties: false
+  };
+  const prompt = 'Analyse this single wardrobe item from its photograph. The user-entered category is ' + (item.category || 'not specified') +
+    ' and subtype is ' + (item.subtype || 'not specified') + '. Identify only what the photo supports. ' +
+    'Describe garment type and subtype, visible colours, pattern/print, texture and fabric appearance, fit, silhouette and shape, formality, likely occasions and style character. ' +
+    'Use concise plain-language values. Colours should be specific but not overconfident. If fabric composition cannot be identified visually, describe its appearance rather than guessing the material. ' +
+    'For jewellery, bags and footwear, adapt fit/silhouette/shape fields to the object or use an empty string where not applicable. ' +
+    'Do not infer brand, price, exact fabric composition or hidden construction. Put uncertain observations in uncertain. Keep the original item category intact; this profile supplements rather than replaces the user category.';
+  const body = {
+    model: MODEL,
+    max_tokens: 1600,
+    messages: [{ role: 'user', content: [
+      { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } },
+      { type: 'text', text: prompt }
+    ] }],
+    output_config: { effort: EFFORT, format: { type: 'json_schema', schema } }
+  };
+  return callClaude(apiKey, body, workspaceId);
+}

@@ -1,7 +1,7 @@
 import { CATS, TINT, JTYPES, BASE_MOODS, SUBS, PAIRS, SLOTSETS, BASE_BY_MOOD, BASE_CATS, BASE_KEY_BY_CAT, ACCENT,
   DEFAULT_CLOSET_VIEW, ASSEMBLE_PACE, SEED } from './constants.js?v=18';
 import { kvGet, kvSet, photoPut, photoDelete, photoGet } from './db.js?v=18';
-import { resizeImageToBase64, analyzeInspiration, matchCandidates, evaluateOutfit, analyzeWardrobeItem } from './claude.js?v=20';
+import { resizeImageToBase64, analyzeInspiration, matchCandidates, evaluateOutfit, analyzeWardrobeItem, styleOutfit } from './claude.js?v=20';
 
 const STATE_KEY = 'state';
 
@@ -20,7 +20,7 @@ function freshState() {
     customCats: [], catEdit: false, builtInRenames: {}, removedCats: [],
     subs: JSON.parse(JSON.stringify(SUBS)), tags: ['Wedding', 'Vacation', 'Date night', 'Temple'],
     newCat: '', newSub: '', newTag: '', settingsParent: 'Sarees', dataNote: '',
-    claudeApiKey: '', claudeWorkspaceId: '', inspo: null, basePicker: null, visualReview: null, visualReviewBusy: false
+    claudeApiKey: '', claudeWorkspaceId: '', inspo: null, basePicker: null, visualReview: null, visualReviewBusy: false, stylistBusy: false, stylistSummary: null
   };
 }
 
@@ -151,24 +151,64 @@ class Store {
   openBasePicker() { this.setOverlay({ basePicker: { catFilter: 'All' } }); }
   closeBasePicker() { this.setOverlay({ basePicker: null }); }
   setBasePickerCat(cat) { const bp = this.state.basePicker; if (bp) this.setOverlay({ basePicker: { ...bp, catFilter: cat } }); }
-  pull() {
+  async pull() {
+    if (this.state.stylistBusy) return;
     if (this.state.outfitWorn) this.bumpWears(this.state.slots.map(s => s.itemId).filter(Boolean), -1);
     const st0 = this.state;
     const bases = BASE_BY_MOOD[st0.mood] || BASE_BY_MOOD.Casual;
-    // an outfit built from an inspiration match has no real SLOTSETS base
-    // (its slots come from whatever Claude detected in the photo, not a
-    // fixed slot template) — re-pulling it always starts fresh rather than
-    // trying to "hold locks around" a base key that buildOutfit can't look up.
     const holdLocks = st0.pulled && st0.moodAtPull === st0.mood && SLOTSETS[st0.base] && st0.slots.some(x => x.locked && x.itemId);
     const baseKey = holdLocks ? st0.base : bases[st0.nonce % bases.length];
+    const defs = SLOTSETS[baseKey];
+    const apiKey = (st0.claudeApiKey || '').trim();
+    const workspaceId = (st0.claudeWorkspaceId || '').trim() || undefined;
+    if (!apiKey) return this.flash('Add your Claude API key in Settings to build a visually matched outfit.');
     this.state.nonce += 1;
-    const slots = this.buildOutfit(baseKey, holdLocks);
     this.timers.forEach(clearTimeout); this.timers = [];
-    this.set({ pulled: true, base: baseKey, moodAtPull: this.state.mood, slots, reveal: 0, outfitWorn: false, plannedFromOutfit: false, visualReview: null });
-    if (holdLocks) this.flash(slots.filter(x => x.locked).length + ' locked · everything else re-pulled.');
-    const pace = ASSEMBLE_PACE;
-    slots.forEach((_, i) => { const t = setTimeout(() => this.set({ reveal: i + 1 }), pace * (i + 1)); this.timers.push(t); });
+    this.set({ stylistBusy: true, pulled: false, slots: [], reveal: 0, visualReview: null, stylistSummary: null, outfitWorn: false, plannedFromOutfit: false });
+    try {
+      const aiSlots = [];
+      for (let idx = 0; idx < defs.length; idx++) {
+        const d = defs[idx];
+        const old = holdLocks ? st0.slots.find(p => p.label === d[0]) : null;
+        const lockedId = old && old.locked && old.itemId ? old.itemId : (idx === 0 && st0.forceBaseId ? st0.forceBaseId : null);
+        let candidates = lockedId
+          ? [this.byId(lockedId)].filter(Boolean)
+          : this.state.items.filter(i => d[1].includes(i.cat) && (!d[2] || i.jtype === d[2]))
+              .slice().sort((a,b) => this.score(b, st0.mood)-this.score(a, st0.mood) || a.id-b.id).slice(0, 3);
+        const prepared = [];
+        for (const it of candidates) {
+          const vp = it.visualProfile && it.visualProfile.attributes ? it.visualProfile : null;
+          const profile = vp ? { ...vp.attributes, ...(vp.overrides || {}) } : null;
+          const candidate = { id: it.id, name: it.name, category: it.cat, subtype: it.sub || it.jtype || '', moods: it.moods || [], profile, base64: null, mediaType: 'image/jpeg' };
+          if (it.photoId) {
+            try {
+              const blob = await photoGet(it.photoId);
+              if (blob) Object.assign(candidate, await resizeImageToBase64(blob, 520));
+            } catch (e) { /* profile and item metadata remain available */ }
+          }
+          prepared.push(candidate);
+        }
+        aiSlots.push({ label: d[0], locked: !!lockedId, candidates: prepared });
+      }
+      const result = await styleOutfit(apiKey, st0.mood, aiSlots, workspaceId);
+      const slots = defs.map((d, idx) => {
+        const group = aiSlots[idx];
+        const answer = (result.selections || []).find(a => a.slot_index === idx);
+        const chosen = group.locked ? group.candidates[0] : group.candidates.find(c => answer && c.id === answer.item_id);
+        return { label: d[0], cats: d[1], jtype: d[2], itemId: chosen ? chosen.id : null, locked: group.locked, nonce: st0.nonce + idx, reason: answer ? answer.reason : '' };
+      });
+      this.set({
+        stylistBusy: false, pulled: true, base: baseKey, moodAtPull: st0.mood, slots,
+        reveal: slots.length, outfitWorn: false, plannedFromOutfit: false,
+        stylistSummary: { summary: result.summary, styleDirection: result.styleDirection, cautions: result.cautions || [] }
+      });
+      if (!slots.some(sl => sl.itemId)) this.flash('No compatible pieces found. Add more photographed items or try another occasion.');
+    } catch (e) {
+      this.set({ stylistBusy: false, pulled: false, slots: [], stylistSummary: null });
+      this.flash(e.message || 'Visual outfit building failed. Please try again.');
+    }
   }
+
   shuffleSlot(i) {
     if (this.state.outfitWorn) return this.flash('Undo the worn state before changing pieces.');
     const slots = this.state.slots.slice();

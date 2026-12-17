@@ -162,16 +162,35 @@ export function renderStyleProfile(container,store){
    body+='<label class="fiq-note"><span class="fiq-label">ANYTHING ELSE ABOUT '+esc(s.short.toUpperCase())+'?</span><textarea data-note="'+st.p+'" placeholder="Optional — a fit note, a favourite piece, a rule you follow">'+esc(st.notes[st.p]||'')+'</textarea></label>';
   }
   root.innerHTML='<header class="fiq-header"><div class="fiq-head"><div><div class="fiq-label">THE CLOSET</div><h1>Fashion IQ</h1></div><div class="fiq-label">'+(review?'Review':'Step '+(st.p+1)+' of '+R)+'</div></div><nav class="fiq-tabs" aria-label="Profile sections">'+tabs+'</nav><div class="fiq-progress"><i class="fiq-progress-fill" style="width:'+(count(st)/N*100)+'%"></i></div></header><main class="fiq-main">'+body+'</main><footer class="fiq-footer"><span id="fiq-saved" class="fiq-saved">'+count(st)+' of '+N+' answered<br>Saved on this device</span><button type="button" class="fiq-btn" data-back '+(st.p===0?'hidden':'')+'>Back</button><button type="button" class="fiq-btn primary" data-next>'+(review?'Finish profile':st.p===R-1?'Review':'Continue')+'</button></footer>';
-  root.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{st.p=+b.dataset.tab;save();draw()}));
+  root.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{
+   const next=Number(b.dataset.tab);
+   if(!Number.isInteger(next)||next<0||next>R)return;
+   st.p=next;save();draw();
+   const scroller=root.closest('.screen');
+   if(scroller)scroller.scrollTo({top:0,behavior:'auto'});
+  }));
+  const back=root.querySelector('[data-back]');
+  if(back)back.addEventListener('click',()=>{
+   st.p=Math.max(0,st.p-1);save();draw();
+   const scroller=root.closest('.screen');if(scroller)scroller.scrollTo({top:0,behavior:'auto'});
+  });
+  const next=root.querySelector('[data-next]');
+  if(next)next.addEventListener('click',()=>{
+   if(st.p<R){st.p++;save();draw();}
+   else{
+    persist(store,st);
+    store.completeStyleProfile();
+    store.set({settingsPage:'home',settingsProfileStep:0});
+   }
+   const scroller=root.closest('.screen');if(scroller)scroller.scrollTo({top:0,behavior:'auto'});
+  });
  }
  root.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.choice!=null){const box=b.closest('[data-q]'),q=Q.find(x=>x.id===box?.dataset.q);if(!q)return;const a=st.a[q.id]||(st.a[q.id]={sel:[]}),choice=q.o[+b.dataset.choice];if(q.one)a.sel=a.sel[0]===choice?[]:[choice];else{const i=a.sel.indexOf(choice);i<0?a.sel.push(choice):a.sel.splice(i,1)};save();draw();return}
   if(b.dataset.unit){const box=b.closest('[data-q]'),q=Q.find(x=>x.id===box?.dataset.q);if(!q)return;const a=st.a[q.id]||(st.a[q.id]={val:null});a.unit=b.dataset.unit;save();draw();return}
   if(b.dataset.clear){const q=Q.find(x=>x.id===b.dataset.clear);if(q){st.a[q.id]=st.a[q.id]||{};st.a[q.id].val=null;save();draw()}return}
-  if(b.dataset.goto!=null){st.p=+b.dataset.goto;save();draw();return}
-  if(b.hasAttribute('data-back')){st.p=Math.max(0,st.p-1);save();draw();return}
-  if(b.hasAttribute('data-next')){if(st.p<R){st.p++;save();draw()}else{persist(store,st);store.completeStyleProfile();store.set({settingsPage:'home',settingsProfileStep:0})}return}
+
  });
  root.addEventListener('input',e=>{
   const t=e.target;

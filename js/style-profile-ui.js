@@ -145,25 +145,43 @@ export function renderStyleProfile(container,store){
  const root=document.createElement('section');root.className='fiq-onboarding';
  function save(){persist(store,st);updateStatus()}
  function updateStatus(){
-  const c=count(st),saved=$(root,'fiq-saved');if(saved)saved.innerHTML=c+' of '+N+' answered<br>Saved on this device';
-  const bar=root.querySelector('.fiq-progress-fill');if(bar)bar.style.width=(c/N*100)+'%';
-
-  const goTo=(next)=>{
-   if(!Number.isInteger(next)||next<0||next>R)return;
-   st.p=next;save();draw();
-   const scroller=root.closest('.screen');
-   if(scroller)scroller.scrollTo({top:0,behavior:'auto'});
-   else window.scrollTo({top:0,behavior:'auto'});
-  };
-  root.querySelectorAll('[data-tab]').forEach(btn=>{
-   btn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();goTo(Number(btn.dataset.tab));});
-  });
+  const answered=count(st),saved=root.querySelector('#fiq-saved');
+  if(saved)saved.innerHTML=answered+' of '+N+' answered<br>Saved on this device';
+  const bar=root.querySelector('.fiq-progress-fill');
+  if(bar)bar.style.width=(answered/N*100)+'%';
+ }
+ function goTo(next){
+  if(!Number.isInteger(next)||next<0||next>R)return;
+  st.p=next;draw();
+  const scroller=root.closest('.screen');
+  if(scroller)scroller.scrollTo({top:0,behavior:'auto'});
+  else window.scrollTo({top:0,behavior:'auto'});
+ }
+ function draw(){
+  const review=st.p===R;
+  const tabs=S.map((s,i)=>'<button type="button" data-tab="'+i+'" class="'+(i===st.p?'on':'')+'" aria-selected="'+(i===st.p)+'">'+(i+1)+'. '+esc(s.short)+'</button>').join('')+
+   '<button type="button" data-tab="'+R+'" class="'+(review?'on':'')+'" aria-selected="'+review+'">Review</button>';
+  let body='';
+  if(review)body=summary(st);
+  else{
+   const section=S[st.p],measure=section.q.filter(q=>q.m),choice=section.q.filter(q=>!q.m);
+   body='<div class="fiq-intro"><div class="fiq-label">STEP '+(st.p+1)+' OF '+R+'</div><h2>'+esc(section.t)+'</h2><p>'+esc(section.d)+' Everything is optional.</p></div>';
+   if(measure.length)body+='<div class="fiq-measures">'+measure.map(q=>ruler(q,st.a[q.id]||{})).join('')+'</div>';
+   body+=choice.map(q=>chips(q,st.a[q.id]||{sel:[]})).join('');
+   body+='<label class="fiq-note"><span class="fiq-label">ANYTHING ELSE ABOUT '+esc(section.short.toUpperCase())+'?</span><textarea data-note="'+st.p+'" placeholder="Optional: a fit note, a favourite piece, a rule you follow">'+esc(st.notes[st.p]||'')+'</textarea></label>';
+  }
+  root.innerHTML='<header class="fiq-header"><div class="fiq-head"><div><div class="fiq-label">THE CLOSET</div><h1>Fashion IQ</h1></div><div class="fiq-label">'+(review?'Review':'Step '+(st.p+1)+' of '+R)+'</div></div><nav class="fiq-tabs" aria-label="Profile sections">'+tabs+'</nav><div class="fiq-progress"><i class="fiq-progress-fill" style="width:'+(count(st)/N*100)+'%"></i></div></header><main class="fiq-main">'+body+'</main><footer class="fiq-footer"><span id="fiq-saved" class="fiq-saved">'+count(st)+' of '+N+' answered<br>Saved on this device</span><button type="button" class="fiq-btn" data-back '+(st.p===0?'hidden':'')+'>Back</button><button type="button" class="fiq-btn primary" data-next>'+(review?'Finish profile':st.p===R-1?'Review':'Continue')+'</button></footer>';
+  bind();
+ }
+ function bind(){
+  root.querySelectorAll('[data-tab]').forEach(btn=>btn.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();goTo(Number(btn.dataset.tab));}));
   const back=root.querySelector('[data-back]');
   if(back)back.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();goTo(Math.max(0,st.p-1));});
-  const nextBtn=root.querySelector('[data-next]');
-  if(nextBtn)nextBtn.addEventListener('click',e=>{
+  const next=root.querySelector('[data-next]');
+  if(next)next.addEventListener('click',e=>{
    e.preventDefault();e.stopPropagation();
-   if(st.p<R){goTo(st.p+1);return;}
+   if(st.p<R-1){goTo(st.p+1);return;}
+   if(st.p===R-1){goTo(R);return;}
    persist(store,st);store.completeStyleProfile();store.set({settingsPage:'home',settingsProfileStep:0});
   });
   root.querySelectorAll('[data-choice]').forEach(btn=>btn.addEventListener('click',e=>{
@@ -178,14 +196,12 @@ export function renderStyleProfile(container,store){
    e.preventDefault();e.stopPropagation();
    const q=Q.find(x=>x.id===btn.closest('[data-q]')?.dataset.q);if(!q)return;
    const a=st.a[q.id]||(st.a[q.id]={val:null});
-   const oldUnit=a.unit||q.m.u[0],oldVal=a.val;
-   a.unit=btn.dataset.unit;
+   const oldUnit=a.unit||q.m.u[0],oldVal=a.val;a.unit=btn.dataset.unit;
    if(oldVal!=null){const display=toDisplay(q,oldVal,oldUnit);a.val=toBase(q,display,a.unit);}
    save();draw();
   }));
   root.querySelectorAll('[data-clear]').forEach(btn=>btn.addEventListener('click',e=>{
-   e.preventDefault();e.stopPropagation();
-   const q=Q.find(x=>x.id===btn.dataset.clear);if(!q)return;
+   e.preventDefault();e.stopPropagation();const q=Q.find(x=>x.id===btn.dataset.clear);if(!q)return;
    st.a[q.id]=st.a[q.id]||{};st.a[q.id].val=null;save();draw();
   }));
   root.querySelectorAll('[data-range]').forEach(input=>input.addEventListener('input',()=>{
@@ -194,11 +210,8 @@ export function renderStyleProfile(container,store){
    const value=root.querySelector('#rv-'+q.id);if(value){value.textContent=fmt(q,a.val,a.unit);value.classList.remove('empty');}
    save();
   }));
-  root.querySelectorAll('[data-note]').forEach(input=>input.addEventListener('input',()=>{
-   st.notes[Number(input.dataset.note)]=input.value;save();
-  }));
-
+  root.querySelectorAll('[data-note]').forEach(input=>input.addEventListener('input',()=>{st.notes[Number(input.dataset.note)]=input.value;save();}));
+  root.querySelectorAll('[data-goto]').forEach(btn=>btn.addEventListener('click',e=>{e.preventDefault();goTo(Number(btn.dataset.goto));}));
  }
-
  draw();container.appendChild(root);return root;
 }

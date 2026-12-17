@@ -1,5 +1,5 @@
 import { store } from './state.js?v=25';
-import { renderApp, renderOverlaysOnly } from './render.js?v=27';
+import { renderApp, renderOverlaysOnly } from './render.js?v=28';
 import { onPhotoReady } from './photos.js?v=18';
 import { importBackupFile } from './backup.js?v=20';
 

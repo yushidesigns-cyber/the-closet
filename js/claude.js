@@ -214,6 +214,57 @@ export async function evaluateOutfit(apiKey, outfit, mood, workspaceId) {
 }
 
 
+// Select a complete, visually coherent outfit from real wardrobe candidates.
+export async function styleOutfit(apiKey, mood, slots, workspaceId) {
+  const content = [{
+    type: 'text',
+    text: 'You are a careful personal stylist. Build ONE coherent outfit for the occasion/mood: "' + mood + '". Each following group is a slot with real wardrobe candidates. Judge the outfit as a whole, not each slot in isolation. Compare actual photos first, then use the supplied visual profiles as supporting detail. Check colour harmony, undertones, pattern scale, texture balance, silhouette/proportion, formality, occasion fit and consistency of style. Accessories must complement the main garment rather than merely fill a category. Avoid unnecessary pieces. You may leave an optional slot empty when none of its candidates genuinely work. Never invent a piece or return an ID not listed for that slot. Locked pieces are fixed and must be retained. Give a short, specific reason for each selected piece and a concise explanation of the overall direction. If a candidate has no photo, treat its visual evidence as limited.'
+  }];
+  slots.forEach((slot, index) => {
+    content.push({ type: 'text', text: 'SLOT ' + index + ' | ' + slot.label + (slot.locked ? ' | LOCKED: select this exact item' : '') });
+    slot.candidates.forEach(candidate => {
+      content.push({ type: 'text', text:
+        'Candidate id=' + candidate.id + ' | name=' + candidate.name +
+        ' | category=' + candidate.category + ' | subtype=' + (candidate.subtype || '') +
+        ' | user tags=' + (candidate.moods || []).join(', ') +
+        ' | visual profile=' + JSON.stringify(candidate.profile || {}) +
+        ' | photo=' + (candidate.base64 ? 'attached' : 'not available')
+      });
+      if (candidate.base64) content.push({ type: 'image', source: { type: 'base64', media_type: candidate.mediaType, data: candidate.base64 } });
+    });
+  });
+  const schema = {
+    type: 'object',
+    properties: {
+      summary: { type: 'string' },
+      styleDirection: { type: 'string' },
+      selections: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            slot_index: { type: 'integer' },
+            item_id: { type: ['integer', 'null'] },
+            reason: { type: 'string' }
+          },
+          required: ['slot_index', 'item_id', 'reason'],
+          additionalProperties: false
+        }
+      },
+      cautions: { type: 'array', items: { type: 'string' } }
+    },
+    required: ['summary', 'styleDirection', 'selections', 'cautions'],
+    additionalProperties: false
+  };
+  const body = {
+    model: MODEL,
+    max_tokens: 1800,
+    messages: [{ role: 'user', content }],
+    output_config: { effort: EFFORT, format: { type: 'json_schema', schema } }
+  };
+  return callClaude(apiKey, body, workspaceId);
+}
+
 // Build a structured visual profile from one real wardrobe photo.
 export async function analyzeWardrobeItem(apiKey, base64, mediaType, item, workspaceId) {
   const schema = {

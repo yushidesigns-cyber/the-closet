@@ -153,6 +153,7 @@ class Store {
     if (this.state.stylistBusy) return;
     if (this.state.outfitWorn) this.bumpWears(this.state.slots.map(s => s.itemId).filter(Boolean), -1);
     const st0 = this.state;
+    const previousSlots = st0.slots.slice();
     const bases = BASE_BY_MOOD[st0.mood] || BASE_BY_MOOD.Casual;
     const holdLocks = st0.pulled && st0.moodAtPull === st0.mood && SLOTSETS[st0.base] && st0.slots.some(x => x.locked && x.itemId);
     const baseKey = holdLocks ? st0.base : bases[st0.nonce % bases.length];
@@ -167,7 +168,7 @@ class Store {
       const aiSlots = [];
       for (let idx = 0; idx < defs.length; idx++) {
         const d = defs[idx];
-        const old = holdLocks ? st0.slots.find(p => p.label === d[0]) : null;
+        const old = holdLocks ? previousSlots.find(p => p.label === d[0]) : null;
         const lockedId = old && old.locked && old.itemId ? old.itemId : (idx === 0 && st0.forceBaseId ? st0.forceBaseId : null);
         let candidates = lockedId
           ? [this.byId(lockedId)].filter(Boolean)

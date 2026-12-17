@@ -706,18 +706,98 @@ function screenSettings() {
     ]));
     card.appendChild(h('div', { class: 'profile-chapter-title' }, chapter.title));
     card.appendChild(h('div', { class: 'profile-chapter-note' }, chapter.note));
-    fields.slice(chapter.range[0], chapter.range[1]).forEach(field => {
-      const value = readPath(field.path);
-      card.appendChild(h('div', { class: 'profile-question' }, [
-        h('div', { class: 'sheet-field-label', style: { lineHeight: '1.45' } }, field.question),
-        textField({
-          value: Array.isArray(value) ? value.join(', ') : (value == null ? '' : String(value)),
-          placeholder: field.placeholder,
-          focusKey: 'style-profile-' + field.path,
-          onInput: next => store.updateStyleProfile(field.path, field.list ? next.split(',').map(x => x.trim()).filter(Boolean) : (field.path.startsWith('body.') && field.path.endsWith('Inches') ? (next.trim() === '' ? null : Number(next)) : next))
-        })
+    const chapterFields = fields.slice(chapter.range[0], chapter.range[1]);
+    function saveHeight(ft, inch) {
+      store.updateStyleProfile('body.heightInches', ft * 12 + inch);
+    }
+    function wheelSelect(label, values, selected, onChange) {
+      const column = h('label', { class: 'profile-wheel-column' });
+      column.appendChild(h('span', { class: 'profile-wheel-label' }, label));
+      const select = h('select', { class: 'profile-wheel', size: 5, 'aria-label': label });
+      values.forEach(value => select.appendChild(h('option', { value: String(value), selected: Number(value) === Number(selected) }, String(value))));
+      select.value = String(selected);
+      select.addEventListener('change', () => onChange(Number(select.value)));
+      column.appendChild(select);
+      return column;
+    }
+    function ruler(label, path, min, max, unit, stepSize) {
+      const value = readPath(path);
+      const current = Number.isFinite(Number(value)) && value !== null && value !== '' ? Number(value) : min;
+      const group = h('div', { class: 'profile-ruler-group' });
+      group.appendChild(h('div', { class: 'sheet-field-label' }, label));
+      const readout = h('div', { class: 'profile-ruler-readout' }, [
+        h('strong', {}, String(current)),
+        h('span', {}, unit)
+      ]);
+      group.appendChild(readout);
+      const input = h('input', { class: 'profile-ruler', type: 'range', min: String(min), max: String(max), step: String(stepSize || 1), value: String(current), 'aria-label': label });
+      input.addEventListener('input', () => {
+        readout.querySelector('strong').textContent = input.value;
+        store.updateStyleProfile(path, Number(input.value));
+      });
+      group.appendChild(input);
+      const ticks = h('div', { class: 'profile-ruler-ticks' });
+      for (let i = 0; i < 11; i++) ticks.appendChild(h('span', { class: i % 5 === 0 ? 'major' : '' }));
+      group.appendChild(ticks);
+      group.appendChild(h('div', { class: 'profile-ruler-range' }, [String(min) + ' ' + unit, String(max) + ' ' + unit]));
+      return group;
+    }
+    if (step === 0) {
+      const heightInches = Number(readPath('body.heightInches')) || 63;
+      const ft = Math.floor(heightInches / 12);
+      const inch = heightInches % 12;
+      const height = h('div', { class: 'profile-question' });
+      height.appendChild(h('div', { class: 'sheet-field-label' }, 'How tall are you?'));
+      height.appendChild(h('div', { class: 'profile-height-wheels' }, [
+        wheelSelect('FEET', Array.from({ length: 6 }, (_, i) => i + 3), ft, nextFt => saveHeight(nextFt, inch)),
+        wheelSelect('INCHES', Array.from({ length: 12 }, (_, i) => i), inch, nextInch => saveHeight(ft, nextInch))
       ]));
-    });
+      height.appendChild(h('div', { class: 'profile-measurement-hint' }, 'Choose your height in feet and inches.'));
+      card.appendChild(height);
+      card.appendChild(ruler('Weight', 'body.weightKg', 30, 200, 'kg', 1));
+      [
+        { label: 'Bust measurement', path: 'body.bustInches', min: 20, max: 70, unit: 'in' },
+        { label: 'Waist measurement', path: 'body.waistInches', min: 20, max: 70, unit: 'in' },
+        { label: 'Hip measurement', path: 'body.hipInches', min: 20, max: 80, unit: 'in' }
+      ].forEach(item => {
+        const current = readPath(item.path);
+        const optional = h('div', { class: 'profile-measurement-optional' });
+        const toggle = h('button', { class: 'profile-optional-toggle', type: 'button' }, current == null || current === '' ? '＋ Add measurement' : 'Clear measurement');
+        toggle.addEventListener('click', () => store.updateStyleProfile(item.path, current == null || current === '' ? Math.round((item.min + item.max) / 2) : null));
+        optional.appendChild(toggle);
+        card.appendChild(ruler(item.label, item.path, item.min, item.max, item.unit, 1));
+        card.appendChild(optional);
+      });
+      const goalField = chapterFields.find(field => field.path === 'body.fitGoals');
+      const choices = ['Define my waist', 'Balance my proportions', 'Accentuate my curves', 'Create a taller look', 'Give my bust more room', 'Add shape or structure', 'Create a relaxed silhouette', 'Draw attention to my shoulders', 'Highlight my legs'];
+      const selectedGoals = Array.isArray(readPath('body.fitGoals')) ? readPath('body.fitGoals') : [];
+      const multi = h('div', { class: 'profile-question profile-multiselect' });
+      multi.appendChild(h('div', { class: 'sheet-field-label' }, goalField.question));
+      multi.appendChild(h('div', { class: 'profile-choice-grid' }, choices.map(choice => h('button', {
+        class: 'profile-choice' + (selectedGoals.includes(choice) ? ' active' : ''),
+        type: 'button',
+        'aria-pressed': selectedGoals.includes(choice) ? 'true' : 'false',
+        onclick: () => {
+          const currentGoals = Array.isArray(store.state.personalStyleProfile?.body?.fitGoals) ? store.state.personalStyleProfile.body.fitGoals : [];
+          const next = currentGoals.includes(choice) ? currentGoals.filter(x => x !== choice) : currentGoals.concat(choice);
+          store.updateStyleProfile('body.fitGoals', next);
+        }
+      }, choice))));
+      card.appendChild(multi);
+    } else {
+      chapterFields.forEach(field => {
+        const value = readPath(field.path);
+        card.appendChild(h('div', { class: 'profile-question' }, [
+          h('div', { class: 'sheet-field-label', style: { lineHeight: '1.45' } }, field.question),
+          textField({
+            value: Array.isArray(value) ? value.join(', ') : (value == null ? '' : String(value)),
+            placeholder: field.placeholder,
+            focusKey: 'style-profile-' + field.path,
+            onInput: next => store.updateStyleProfile(field.path, field.list ? next.split(',').map(x => x.trim()).filter(Boolean) : (field.path.startsWith('body.') && field.path.endsWith('Inches') ? (next.trim() === '' ? null : Number(next)) : next))
+          })
+        ]));
+      });
+    }
     card.appendChild(h('div', { class: 'profile-step-controls' }, [
       h('button', { class: 'btn btn-outline', onclick: () => store.set({ settingsPage: 'home', settingsProfileStep: 0 }) }, 'Exit'),
       h('button', { class: 'btn btn-outline', disabled: step === 0, onclick: () => store.set({ settingsProfileStep: step - 1 }) }, 'Back'),

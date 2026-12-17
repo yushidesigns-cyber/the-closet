@@ -425,3 +425,20 @@ img{max-width:100%;display:block}
 .fiq-review dd span { color:var(--fiq-mute); }
 @media(min-width:720px) { .fiq-head { padding:20px 32px 8px; }.fiq-tabs { padding:7px 32px 12px; }.fiq-main { padding:38px 32px 45px; }.fiq-footer { padding-inline:max(24px,calc((100vw - 820px)/2 + 24px)); }.fiq-measures { display:grid; grid-template-columns:1fr 1fr; gap:0 24px; } }
 @media(max-width:560px) { .fiq-main { padding-inline:16px; }.fiq-head { padding-inline:16px; }.fiq-tabs { padding-inline:16px; }.fiq-footer { padding-inline:12px; }.fiq-btn { padding-inline:12px; }.fiq-review dl { grid-template-columns:1fr; gap:2px; }.fiq-review dd { margin-bottom:8px; } }
+
+/* Keep the guided profile actions visible above the mobile app navigation.
+   The screen is the scroll container, so sticky inside the questionnaire
+   wrapper cannot reliably reach the viewport edge. */
+@media (max-width:899px) {
+  .fiq-onboarding { padding-bottom:150px; }
+  .fiq-footer {
+    position:fixed;
+    left:50%;
+    right:auto;
+    bottom:calc(64px + var(--safe-bottom));
+    transform:translateX(-50%);
+    width:min(100%,640px);
+    z-index:31;
+    box-shadow:0 -8px 22px rgba(22,21,15,.07);
+  }
+}

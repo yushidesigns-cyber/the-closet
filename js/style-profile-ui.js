@@ -122,7 +122,7 @@ function normalise(profile){
  if(saved?.a)return {p:Math.min(saved.p||0,R),a:saved.a||{},notes:saved.notes||{}};
  const st={p:0,a:{},notes:{}};
  Q.forEach(q=>{const v=legacyValue(profile,q.id);if(v==null)return;
-  if(q.m){const base=Number(v);if(Number.isFinite(base)){const unit=q.m.u[0];st.a[q.id]={val:base,unit}}}
+  if(q.m){let base=Number(v);if(q.id==='height')base=Math.round(base*2.54);if(Number.isFinite(base)){const unit=q.m.u[0];st.a[q.id]={val:base,unit}}}
   else st.a[q.id]={sel:(Array.isArray(v)?v:[v]).filter(x=>q.o.includes(x)),unit:null};
  });
  st.notes=profile.profileNotes||{};return st;
@@ -146,7 +146,7 @@ export function renderStyleProfile(container,store){
  function save(){persist(store,st);updateStatus()}
  function updateStatus(){
   const c=count(st),saved=$(root,'fiq-saved');if(saved)saved.innerHTML=c+' of '+N+' answered<br>Saved on this device';
-  const bar=$(root,'fiq-progress-fill');if(bar)bar.style.width=(c/N*100)+'%';
+  const bar=root.querySelector('.fiq-progress-fill');if(bar)bar.style.width=(c/N*100)+'%';
   root.querySelectorAll('[data-tab]').forEach(b=>{const i=+b.dataset.tab,qs=Q.filter(q=>q.si===i),done=qs.filter(q=>st.a[q.id]&&(st.a[q.id].val!=null||st.a[q.id].sel?.length)).length;b.classList.toggle('on',st.p===i);b.classList.toggle('done',done===qs.length);b.setAttribute('aria-selected',String(st.p===i));b.textContent=(i+1)+'. '+S[i].short+' · '+done+'/'+qs.length});
  }
  function draw(){

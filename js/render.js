@@ -423,13 +423,43 @@ function screenSettings() {
     ['fit.waistAndHipSilhouettes', 'Preferred waist and hip silhouettes', 'fitted waist with flowing fabric over hips, relaxed with waist definition', true],
     ['fit.hipAndThighFits', 'Preferred hip and thigh fits', 'skim over curves, follow curves, loose and flowing', true],
     ['fit.dressSilhouettes', 'Preferred dress silhouettes', 'wrap, fit-and-flare, bodycon, straight or relaxed', true],
+    ['fit.bottomRise', 'Preferred bottom rise', 'mid-rise, high-rise', true],
+    ['fit.sleeves', 'Sleeve preference', 'depends on outfit and occasion', false],
+    ['fit.croppedTops', 'Cropped top preference', 'likes, especially with high-rise bottoms', false],
+    ['fit.bustSupport', 'Bust support preference', 'depends on garment', false],
+    ['fit.exposureComfort.midriff', 'Midriff comfort', 'comfortable', false],
+    ['fit.exposureComfort.back', 'Back exposure comfort', 'comfortable', false],
+    ['fit.exposureComfort.shoulders', 'Shoulder exposure comfort', 'comfortable', false],
+    ['fit.exposureComfort.arms', 'Arm exposure comfort', 'comfortable', false],
+    ['fit.exposureComfort.legs', 'Leg exposure comfort', 'comfortable', false],
     ['fabrics.preferred', 'Preferred fabrics', 'cotton, linen', true],
     ['fabrics.avoid', 'Fabrics to avoid', 'polyester satin-like finish', true],
+    ['fabrics.layering', 'Layering preference', 'limited in warm climate', false],
     ['palette.preferredColours', 'Favourite colours', 'burgundy, wine, red, olive, emerald, sage, pink, mauve, lavender', true],
     ['palette.dislikedColours', 'Colours to avoid', 'neon colours, very cool colours', true],
+    ['palette.styling', 'Colour styling preferences', 'harmonious palettes, neutrals with colour accents, tonal outfits', true],
     ['prints.preferred', 'Preferred prints and patterns', 'solid colours, small delicate prints, soft florals', true],
+    ['occasions.priorities', 'Styling occasions', 'lunches, brunches and coffee dates, dinner dates and evening outings, parties, birthdays and celebrations, Indian ethnic wear, travel and holidays', true],
+    ['occasions.daytimeEffort', 'Daytime outfit effort', 'medium-high, venue-dependent', false],
+    ['occasions.dinnerDirection', 'Dinner styling direction', 'elegance', false],
+    ['occasions.partyDetails', 'Party styling elements', 'sequins, shimmer, sheer fabrics, statement silhouettes', true],
+    ['occasions.ethnicWear.mostWorn', 'Most-worn ethnic wear', 'sarees, suits', true],
+    ['occasions.ethnicWear.everyday', 'Everyday ethnic styling', 'contemporary', false],
+    ['occasions.ethnicWear.formalOrSpecial', 'Formal and special ethnic styling', 'traditional', false],
+    ['occasions.travel', 'Travel outfit priorities', 'comfort, rewearable pieces, mix-and-match versatility, photographs well', true],
     ['accessories.jewelleryMetal', 'Preferred jewellery metal', 'gold', false],
-    ['stylingApproach.explanationDefault', 'Default outfit explanation', 'brief reason why the pieces work together', false]
+    ['accessories.jewelleryStyle', 'Jewellery styling preference', 'depends on clothing', false],
+    ['accessories.beltsAndStylingDetails', 'Accessories you enjoy', 'belts, scarves, hair accessories, sunglasses', true],
+    ['accessories.footwear', 'Footwear preference', 'all owned styles; choose by outfit and occasion', false],
+    ['accessories.bags', 'Bag styles', 'handbags, shoulder bags, totes, other owned bags', true],
+    ['accessories.leastPreferredBag', 'Least preferred bag', 'clutch', false],
+    ['accessories.heelHeight', 'Heel height preference', 'no fixed restriction', false],
+    ['stylingApproach.generationDirections', 'Outfit directions', 'safe, experimental, bold', true],
+    ['stylingApproach.discovery', 'Style discovery preference', 'open to unfamiliar combinations and learning how to dress for occasions', false],
+    ['stylingApproach.seasonControl', 'Season options', 'summer, winter', true],
+    ['stylingApproach.explanationDefault', 'Default outfit explanation', 'brief reason why the pieces work together', false],
+    ['stylingApproach.expandableExplanation', 'Expanded styling explanation', 'styling instructions including tucking, draping, sleeves, jewellery and footwear', false],
+    ['learning.ratingOptions', 'Outfit feedback options', 'Loved it, Liked it, Not for me, Would change something', true]
   ];
   function readStylePath(path) {
     return path.split('.').reduce((value, key) => value && value[key], sp);
@@ -440,7 +470,7 @@ function screenSettings() {
     styleCard.appendChild(textField({
       value: Array.isArray(current) ? current.join(', ') : (current == null ? fallback : String(current)),
       focusKey: 'style-profile-' + path,
-      onInput: value => store.updateStyleProfile(path, list ? value.split(',').map(x => x.trim()).filter(Boolean) : value)
+      onInput: value => store.updateStyleProfile(path, list ? value.split(',').map(x => x.trim()).filter(Boolean) : (path.startsWith('body.') ? (value.trim() === '' ? null : Number(value)) : value))
     }));
   });
   styleCard.appendChild(h('div', { style: { marginTop: '12px', fontSize: '10.5px', lineHeight: '1.5', color: '#8A8579' } },

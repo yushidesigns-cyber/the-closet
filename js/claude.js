@@ -7,7 +7,8 @@
 // below is Anthropic's own documented opt-in for exactly this shape of app
 // (a personal, single-user tool running entirely in one person's browser).
 const API_URL = 'https://api.anthropic.com/v1/messages';
-const MODEL = 'claude-opus-5';
+const MODEL = 'claude-sonnet-5-5';
+const EFFORT = 'medium';
 
 async function callClaude(apiKey, body, workspaceId) {
   let res;
@@ -109,7 +110,7 @@ export async function analyzeInspiration(apiKey, base64, mediaType, cats, jtypes
         { type: 'text', text: prompt }
       ]
     }],
-    output_config: { format: { type: 'json_schema', schema } }
+    output_config: { effort: EFFORT, format: { type: 'json_schema', schema } }
   };
   const result = await callClaude(apiKey, body, workspaceId);
   result.slots = (result.slots || []).map(s => ({ ...s, jtype: s.jtype || null }));
@@ -158,7 +159,7 @@ export async function matchCandidates(apiKey, base64, mediaType, slots, workspac
     model: MODEL,
     max_tokens: 2000,
     messages: [{ role: 'user', content }],
-    output_config: { format: { type: 'json_schema', schema } }
+    output_config: { effort: EFFORT, format: { type: 'json_schema', schema } }
   };
   return callClaude(apiKey, body, workspaceId);
 }

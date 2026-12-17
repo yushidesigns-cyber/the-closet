@@ -144,7 +144,7 @@ class Store {
     this.state.nonce += 1;
     const slots = this.buildOutfit(baseKey, false, itemId);
     this.timers.forEach(clearTimeout); this.timers = [];
-    this.set({ basePicker: null, pulled: true, base: baseKey, mood, moodAtPull: mood, slots, reveal: 0, outfitWorn: false, plannedFromOutfit: false });
+    this.set({ basePicker: null, pulled: true, base: baseKey, mood, moodAtPull: mood, slots, reveal: 0, outfitWorn: false, plannedFromOutfit: false, visualReview: null });
     const pace = ASSEMBLE_PACE;
     slots.forEach((_, i) => { const t = setTimeout(() => this.set({ reveal: i + 1 }), pace * (i + 1)); this.timers.push(t); });
   }
@@ -164,7 +164,7 @@ class Store {
     this.state.nonce += 1;
     const slots = this.buildOutfit(baseKey, holdLocks);
     this.timers.forEach(clearTimeout); this.timers = [];
-    this.set({ pulled: true, base: baseKey, moodAtPull: this.state.mood, slots, reveal: 0, outfitWorn: false, plannedFromOutfit: false });
+    this.set({ pulled: true, base: baseKey, moodAtPull: this.state.mood, slots, reveal: 0, outfitWorn: false, plannedFromOutfit: false, visualReview: null });
     if (holdLocks) this.flash(slots.filter(x => x.locked).length + ' locked · everything else re-pulled.');
     const pace = ASSEMBLE_PACE;
     slots.forEach((_, i) => { const t = setTimeout(() => this.set({ reveal: i + 1 }), pace * (i + 1)); this.timers.push(t); });
@@ -178,7 +178,7 @@ class Store {
     sl.nonce = (sl.nonce || 0) + 1;
     sl.itemId = next ? next.id : sl.itemId;
     slots[i] = sl;
-    this.set({ slots, plannedFromOutfit: false });
+    this.set({ slots, plannedFromOutfit: false, visualReview: null });
   }
   toggleLock(i) {
     const slots = this.state.slots.slice();
@@ -465,7 +465,7 @@ class Store {
         if (!it) continue;
         const piece = {
           label: sl.label, name: it.name, category: it.cat, sub: it.sub || it.jtype,
-          moods: it.moods || [], fav: !!it.fav, wears: it.wears || 0
+          moods: it.moods || [], fav: !!it.fav, wears: it.wears || 0, photoAvailable: !!it.photoId
         };
         if (it.photoId) {
           const blob = await photoGet(it.photoId);

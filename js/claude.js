@@ -163,3 +163,51 @@ export async function matchCandidates(apiKey, base64, mediaType, slots, workspac
   };
   return callClaude(apiKey, body, workspaceId);
 }
+
+
+// Evaluate a complete outfit using the actual wardrobe photos. The response
+// separates general styling judgement from the user's learned preferences.
+export async function evaluateOutfit(apiKey, outfit, mood, workspaceId) {
+  const content = [];
+  outfit.forEach((piece, index) => {
+    content.push({ type: 'text', text:
+      'Piece ' + (index + 1) + ' | slot: ' + piece.label +
+      ' | item: ' + piece.name + ' | category: ' + piece.category +
+      ' | subtype: ' + (piece.sub || 'not specified') +
+      ' | wardrobe tags: ' + (piece.moods || []).join(', ') +
+      ' | user likes: ' + (piece.fav ? 'starred' : 'not starred') +
+      ' | wears: ' + piece.wears
+    });
+    if (piece.base64) content.push({ type: 'image', source: { type: 'base64', media_type: piece.mediaType, data: piece.base64 } });
+  });
+  content.push({ type: 'text', text:
+    'Judge this real outfit for the mood "' + mood + '". Use the photos as the primary evidence. ' +
+    'Assess colour harmony, proportions and silhouette, pattern/texture balance, style consistency, accessory balance and suitability for the selected mood. ' +
+    'Do not invent garment details that cannot be seen. Be candid but constructive. A high score is not required. ' +
+    'General styling judgement must be independent of the wearer\'s personal taste signals. Personal signals are only weak context. ' +
+    'If a piece is missing a photo, say so in limitations. Recommend specific changes only using the pieces shown. ' +
+    'If the combination is weak, say that clearly and give practical changes. Do not force praise.'
+  });
+  const schema = {
+    type: 'object',
+    properties: {
+      score: { type: 'integer', minimum: 0, maximum: 100 },
+      verdict: { type: 'string', enum: ['Strong combination', 'Works with a few changes', 'Needs reworking'] },
+      summary: { type: 'string' },
+      strengths: { type: 'array', items: { type: 'string' } },
+      concerns: { type: 'array', items: { type: 'string' } },
+      changes: { type: 'array', items: { type: 'string' } },
+      mood_fit: { type: 'string' },
+      limitations: { type: 'array', items: { type: 'string' } }
+    },
+    required: ['score', 'verdict', 'summary', 'strengths', 'concerns', 'changes', 'mood_fit', 'limitations'],
+    additionalProperties: false
+  };
+  const body = {
+    model: MODEL,
+    max_tokens: 1800,
+    messages: [{ role: 'user', content }],
+    output_config: { effort: EFFORT, format: { type: 'json_schema', schema } }
+  };
+  return callClaude(apiKey, body, workspaceId);
+}

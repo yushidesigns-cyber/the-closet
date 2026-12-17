@@ -1,7 +1,7 @@
 import { CATS, TINT, JTYPES, BASE_MOODS, SUBS, PAIRS, SLOTSETS, BASE_BY_MOOD, BASE_CATS, BASE_KEY_BY_CAT, ACCENT,
   DEFAULT_CLOSET_VIEW, ASSEMBLE_PACE, SEED } from './constants.js?v=18';
 import { kvGet, kvSet, photoPut, photoDelete, photoGet } from './db.js?v=18';
-import { resizeImageToBase64, analyzeInspiration, matchCandidates, evaluateOutfit } from './claude.js?v=19';
+import { resizeImageToBase64, analyzeInspiration, matchCandidates, evaluateOutfit, analyzeWardrobeItem } from './claude.js?v=20';
 
 const STATE_KEY = 'state';
 
@@ -362,8 +362,8 @@ class Store {
   wizNextSoft() { const w = this.state.wiz; if (!w) return; const steps = this.wizSteps(w); if (steps[w.step].k !== 'review') this.setOverlay({ wiz: { ...this.state.wiz, step: Math.min(steps.length - 1, w.step + 1) } }); }
 
   // ── sheet (add/edit piece) ──
-  openAdd() { this.setOverlay({ sheet: { name: '', cat: 'Sarees', sub: null, moods: [], jtype: null, photoId: null, photoPreviewUrl: null, pendingBlob: null } }); }
-  openEdit(it) { this.setOverlay({ sheet: { id: it.id, name: it.name, cat: it.cat, sub: it.sub, moods: it.moods.slice(), jtype: it.jtype, photoId: it.photoId || null, photoPreviewUrl: null, pendingBlob: null } }); }
+  openAdd() { this.setOverlay({ sheet: { name: '', cat: 'Sarees', sub: null, moods: [], jtype: null, photoId: null, photoPreviewUrl: null, pendingBlob: null, visualProfile: null, profileEditing: false } }); }
+  openEdit(it) { this.setOverlay({ sheet: { id: it.id, name: it.name, cat: it.cat, sub: it.sub, moods: it.moods.slice(), jtype: it.jtype, photoId: it.photoId || null, photoPreviewUrl: null, pendingBlob: null, visualProfile: it.visualProfile || null, profileEditing: false } }); }
   setSheetPendingPhoto(blob, previewUrl) {
     const sh = this.state.sheet; if (!sh) return;
     if (sh.photoPreviewUrl) URL.revokeObjectURL(sh.photoPreviewUrl);
@@ -371,7 +371,7 @@ class Store {
   }
   async saveSheet() {
     const sh = this.state.sheet;
-    if (!sh.name.trim()) return this.flash('An item needs a name.');
+    if (!sh || !sh.name.trim()) return this.flash('An item needs a name.');
     let photoId = sh.photoId || null;
     if (sh.pendingBlob) {
       const oldId = photoId;
@@ -380,17 +380,66 @@ class Store {
       if (oldId && oldId !== photoId) await photoDelete(oldId).catch(() => {});
     }
     if (sh.photoPreviewUrl) URL.revokeObjectURL(sh.photoPreviewUrl);
+    let itemId = sh.id;
     if (sh.id) {
       this.state.items = this.state.items.map(i => i.id === sh.id ? { ...i, name: sh.name.trim(), cat: sh.cat, sub: sh.sub, moods: sh.moods, jtype: sh.jtype, photoId } : i);
-      this.set({ sheet: null, closetView: DEFAULT_CLOSET_VIEW });
-      this.flash('Piece updated.');
     } else {
-      this.state.items = [{ id: this.state.nextId, name: sh.name.trim(), cat: sh.cat, sub: sh.sub, moods: sh.moods, jtype: sh.jtype, wears: 0, fav: false, photoId }].concat(this.state.items);
-      this.state.nextId += 1;
-      this.set({ sheet: null, closetView: DEFAULT_CLOSET_VIEW });
-      this.flash('Added to the closet.');
+      itemId = this.state.nextId++;
+      this.state.items = [{ id: itemId, name: sh.name.trim(), cat: sh.cat, sub: sh.sub, moods: sh.moods, jtype: sh.jtype, wears: 0, fav: false, photoId }].concat(this.state.items);
+    }
+    const changedPhoto = !!sh.pendingBlob;
+    const current = this.byId(itemId);
+    const nextProfile = changedPhoto ? null : (sh.visualProfile || current.visualProfile || null);
+    this.state.items = this.state.items.map(i => i.id === itemId ? { ...i, visualProfile: nextProfile } : i);
+    this.set({ sheet: { ...sh, id: itemId, photoId, pendingBlob: null, photoPreviewUrl: null, visualProfile: nextProfile, saved: true }, closetView: DEFAULT_CLOSET_VIEW });
+    this.flash(sh.id ? 'Piece saved.' : 'Added to the closet.');
+    if (photoId && (changedPhoto || !nextProfile || nextProfile.status !== 'ready')) this.analyzeItemVisual(itemId);
+    else if (!photoId) this.flash('Add a photo when you are ready for visual analysis.');
+  }
+  async analyzeItemVisual(itemId) {
+    const apiKey = (this.state.claudeApiKey || '').trim();
+    const workspaceId = (this.state.claudeWorkspaceId || '').trim() || undefined;
+    const item = this.byId(itemId);
+    if (!item || !item.photoId) return;
+    if (!apiKey) {
+      const profile = { status: 'pending', attributes: null, overrides: {}, note: 'Add your Claude API key in Settings to analyse this photo.' };
+      this.state.items = this.state.items.map(i => i.id === itemId ? { ...i, visualProfile: profile } : i);
+      if (this.state.sheet && this.state.sheet.id === itemId) this.setOverlay({ sheet: { ...this.state.sheet, visualProfile: profile } });
+      this.notify();
+      return;
+    }
+    const running = { ...(item.visualProfile || {}), status: 'analyzing', note: 'Claude is examining the photo.' };
+    this.state.items = this.state.items.map(i => i.id === itemId ? { ...i, visualProfile: running } : i);
+    if (this.state.sheet && this.state.sheet.id === itemId) this.setOverlay({ sheet: { ...this.state.sheet, visualProfile: running } });
+    this.notify();
+    try {
+      const blob = await photoGet(item.photoId);
+      if (!blob) throw new Error('The saved photo could not be found on this device.');
+      const image = await resizeImageToBase64(blob, 900);
+      const attributes = await analyzeWardrobeItem(apiKey, image.base64, image.mediaType, { category: item.cat, subtype: item.sub || item.jtype }, workspaceId);
+      const latest = this.byId(itemId);
+      if (!latest || latest.photoId !== item.photoId) return;
+      const previous = latest.visualProfile || {};
+      const profile = { status: 'ready', version: 1, generatedAt: new Date().toISOString(), sourcePhotoId: item.photoId, attributes, overrides: previous.overrides || {}, uncertain: attributes.uncertain || [], note: '' };
+      this.state.items = this.state.items.map(i => i.id === itemId ? { ...i, visualProfile: profile } : i);
+      if (this.state.sheet && this.state.sheet.id === itemId) this.setOverlay({ sheet: { ...this.state.sheet, visualProfile: profile } });
+      this.notify();
+    } catch (e) {
+      const profile = { ...(this.byId(itemId)?.visualProfile || {}), status: 'failed', note: e.message || 'Visual analysis failed.' };
+      this.state.items = this.state.items.map(i => i.id === itemId ? { ...i, visualProfile: profile } : i);
+      if (this.state.sheet && this.state.sheet.id === itemId) this.setOverlay({ sheet: { ...this.state.sheet, visualProfile: profile } });
+      this.notify();
     }
   }
+  updateVisualProfile(field, value) {
+    const sh = this.state.sheet;
+    if (!sh || !sh.id || !sh.visualProfile) return;
+    const profile = { ...sh.visualProfile, overrides: { ...(sh.visualProfile.overrides || {}), [field]: value } };
+    this.state.items = this.state.items.map(i => i.id === sh.id ? { ...i, visualProfile: profile } : i);
+    this.setOverlay({ sheet: { ...sh, visualProfile: profile, profileEditing: true } });
+    this._schedulePersist();
+  }
+  closeSheet() { this.setOverlay({ sheet: null }); }
   del(it) {
     this.state.items = this.state.items.filter(i => i.id !== it.id);
     this.state.deleted = [it].concat(this.state.deleted);

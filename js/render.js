@@ -532,11 +532,11 @@ function renderSheet() {
   if (!s.sheet) return null;
   const sh = s.sheet;
   const overlay = h('div', { class: 'sheet-overlay' });
-  overlay.appendChild(h('div', { class: 'sheet-scrim', onclick: () => store.setOverlay({ sheet: null }) }));
+  overlay.appendChild(h('div', { class: 'sheet-scrim', onclick: () => store.closeSheet() }));
   const sheet = h('div', { class: 'sheet' });
   sheet.appendChild(h('div', { class: 'sheet-head' }, [
     h('div', { class: 'sheet-title' }, sh.id ? 'Edit piece' : 'Add a piece'),
-    h('button', { class: 'btn btn-ghost', style: { minHeight: '36px', padding: '0 6px', minWidth: 0, fontSize: '10px', letterSpacing: '0.14em' }, onclick: () => store.setOverlay({ sheet: null }) }, 'Cancel')
+    h('button', { class: 'btn btn-ghost', style: { minHeight: '36px', padding: '0 6px', minWidth: 0, fontSize: '10px', letterSpacing: '0.14em' }, onclick: () => store.closeSheet() }, 'Close')
   ]));
 
   const photoRow = h('div', { class: 'photo-row' });
@@ -578,7 +578,41 @@ function renderSheet() {
     return h('button', { class: 'sheet-chip' + (has ? ' active' : ''), onclick: () => { const cur = store.state.sheet; const nowHas = cur.moods.includes(m); store.setOverlay({ sheet: { ...cur, moods: nowHas ? cur.moods.filter(x => x !== m) : cur.moods.concat([m]) } }); } }, m);
   })));
 
-  sheet.appendChild(h('button', { class: 'btn btn-primary btn-block', style: { marginTop: '20px', letterSpacing: '0.18em' }, onclick: () => store.saveSheet() }, sh.id ? 'Save changes' : 'Save to closet'));
+  if (sh.id && sh.visualProfile) {
+    const vp = sh.visualProfile;
+    const ai = vp.attributes || {};
+    const effective = key => (vp.overrides && Object.prototype.hasOwnProperty.call(vp.overrides, key)) ? vp.overrides[key] : ai[key];
+    const profile = h('div', { style: { marginTop: '22px', paddingTop: '18px', borderTop: '1px solid rgba(22,21,15,0.14)' } });
+    profile.appendChild(h('div', { class: 'sheet-field-label' }, 'AI visual profile'));
+    const statusText = vp.status === 'analyzing' ? 'Analysing photo…' : vp.status === 'ready' ? 'Profile ready · You can edit any field' : vp.status === 'failed' ? 'Analysis could not be completed' : 'Waiting for analysis';
+    profile.appendChild(h('div', { style: { fontSize: '11px', color: '#6B665B', lineHeight: '1.6', marginBottom: '12px' } }, statusText + (vp.note ? ' ' + vp.note : '')));
+    const fields = [
+      ['garmentType','Item type',false],['subtype','Subtype',false],
+      ['primaryColors','Main colours',true],['secondaryColors','Secondary colours',true],
+      ['pattern','Pattern',false],['print','Print',false],['texture','Texture',false],
+      ['fabricAppearance','Fabric appearance',false],['fit','Fit',false],
+      ['silhouette','Silhouette',false],['shape','Shape',false],
+      ['formality','Formality',false],['occasions','Likely occasions',true],
+      ['styleTraits','Style character',true],['visualNotes','Visual notes',false],['uncertain','Uncertain details',true]
+    ];
+    if (vp.status === 'ready' || vp.status === 'failed') {
+      fields.forEach(([key,label,isList]) => {
+        const value = effective(key);
+        profile.appendChild(h('div', { class: 'sheet-field-label', style: { marginTop: '10px' } }, label));
+        profile.appendChild(textField({
+          value: Array.isArray(value) ? value.join(', ') : (value || ''),
+          placeholder: 'Not identified',
+          onInput: v => store.updateVisualProfile(key, isList ? v.split(',').map(x => x.trim()).filter(Boolean) : v)
+        }));
+      });
+    }
+    if (vp.status === 'failed' || vp.status === 'pending') {
+      profile.appendChild(h('button', { class: 'btn btn-outline btn-block', style: { marginTop: '12px' }, onclick: () => store.analyzeItemVisual(sh.id) }, 'Analyse photo'));
+    }
+    sheet.appendChild(profile);
+  }
+
+  sheet.appendChild(h('button', { class: 'btn btn-primary btn-block', style: { marginTop: '20px', letterSpacing: '0.18em' }, onclick: () => sh.saved ? store.closeSheet() : store.saveSheet() }, sh.saved ? 'Done' : (sh.id ? 'Save changes' : 'Save to closet')));
 
   overlay.appendChild(sheet);
   return overlay;

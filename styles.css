@@ -299,3 +299,36 @@ img{max-width:100%;display:block}
 @keyframes slotIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes sheetUp{from{transform:translateY(100%)}to{transform:none}}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+
+
+/* Settings hub and focused subpages */
+.settings-shell { max-width: 920px; margin: 0 auto; width: 100%; padding-bottom: 34px; }
+.settings-page-head { margin-bottom: 20px; }
+.settings-links { display: flex; flex-direction: column; gap: 9px; }
+.settings-link {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 17px 18px; text-align: left; color: #16150F; background: rgba(255,255,255,0.42);
+  border: 1px solid rgba(22,21,15,0.13); border-radius: 3px; cursor: pointer; font: inherit;
+  transition: background .16s ease, border-color .16s ease;
+}
+.settings-link:hover { background: rgba(255,255,255,0.72); border-color: rgba(22,21,15,0.3); }
+.settings-link-copy { min-width: 0; }
+.settings-link-title { font-family: 'Instrument Serif', Georgia, serif; font-size: 21px; line-height: 1.2; }
+.settings-link-detail { margin-top: 5px; color: #777267; font-size: 10.5px; line-height: 1.5; }
+.settings-link-arrow { color: var(--accent); font-size: 18px; flex: none; }
+.settings-group { border: 1px solid rgba(22,21,15,0.13); padding: 15px; margin-top: 5px; }
+.settings-group-title { font-size: 9px; letter-spacing: .17em; text-transform: uppercase; color: #777267; margin: 0 0 10px 2px; }
+.settings-group-links { display: flex; flex-direction: column; gap: 8px; }
+.settings-group .settings-link { background: transparent; }
+.profile-progress { margin: 16px 0 22px; }
+.profile-progress-label { font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: #777267; margin-bottom: 8px; }
+.profile-progress-track { height: 3px; background: rgba(22,21,15,0.1); overflow: hidden; }
+.profile-progress-fill { height: 100%; background: var(--accent); transition: width .2s ease; }
+.profile-chapter-title { font-family: 'Instrument Serif', Georgia, serif; font-size: 25px; margin: 4px 0 3px; color: #16150F; }
+.profile-chapter-note { font-size: 11px; line-height: 1.55; color: #777267; margin-bottom: 16px; }
+.profile-step-controls { display: flex; gap: 9px; margin-top: 18px; }
+.profile-step-controls .btn { flex: 1; min-height: 46px; }
+@media (max-width: 600px) {
+  .settings-link { padding: 15px 14px; }
+  .settings-group { padding: 12px; }
+}

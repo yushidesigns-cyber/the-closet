@@ -1,5 +1,5 @@
 import { h, clear } from './dom.js?v=18';
-import { store } from './state.js?v=20';
+import { store } from './state.js?v=21';
 import { getPhotoUrl } from './photos.js?v=18';
 import { exportBackup } from './backup.js?v=18';
 import { CATS, JTYPES, BASE_MOODS, NAV, NAV_ICONS, PAIRS, SLOTSETS, BASE_CATS, APP_VERSION } from './constants.js?v=18';
@@ -102,8 +102,8 @@ function screenOutfit() {
 
   const holdLocks = s.pulled && s.moodAtPull === s.mood && SLOTSETS[s.base] && s.slots.some(x => x.locked && x.itemId);
   const pullLabel = !s.pulled ? 'Pull an outfit' : (holdLocks ? 'Pull around the locks' : 'Pull another outfit');
-  wrap.appendChild(h('button', { class: 'btn btn-primary btn-block', style: { marginTop: '20px' }, onclick: () => store.pull() }, [
-    h('span', {}, pullLabel), icon.iconPull()
+  wrap.appendChild(h('button', { class: 'btn btn-primary btn-block', style: { marginTop: '20px' }, disabled: s.stylistBusy, onclick: () => store.pull() }, [
+    h('span', {}, s.stylistBusy ? 'Styling your outfit…' : pullLabel), icon.iconPull()
   ]));
   wrap.appendChild(h('button', { class: 'btn btn-outline btn-block', style: { marginTop: '8px' }, onclick: () => store.openBasePicker() }, 'Build around a piece'));
   wrap.appendChild(h('button', { class: 'btn btn-outline btn-block', style: { marginTop: '8px' }, onclick: () => store.openInspo() }, 'Match an inspiration photo'));
@@ -115,6 +115,14 @@ function screenOutfit() {
       h('div', { style: { fontSize: '9px', letterSpacing: '0.18em', textTransform: 'uppercase', color: '#16150F' } }, s.mood + ' · ' + (s.base || '')),
       h('div', { class: 'eyebrow' }, lockedCount ? lockedCount + ' locked' : 'Tap lock to hold a piece')
     ]));
+    if (s.stylistSummary) {
+      box.appendChild(h('div', { class: 'settings-card', style: { marginTop: '14px' } }, [
+        h('div', { class: 'eyebrow' }, 'Visual direction'),
+        h('div', { style: { marginTop: '6px', fontSize: '13px', lineHeight: '1.6', color: '#4D493F' } }, s.stylistSummary.styleDirection || ''),
+        h('div', { style: { marginTop: '6px', fontSize: '12px', lineHeight: '1.6', color: '#6B665B' } }, s.stylistSummary.summary || ''),
+        ...(s.stylistSummary.cautions || []).map(x => h('div', { style: { marginTop: '5px', fontSize: '11px', lineHeight: '1.5', color: ac() } }, 'Note: ' + x))
+      ]));
+    }
     s.slots.forEach((sl, i) => {
       if (!sl.itemId) return; // nothing suitable was found for this slot — don't show a dead row
       const it = store.byId(sl.itemId);
@@ -124,7 +132,7 @@ function screenOutfit() {
       row.appendChild(h('div', { class: 'slot-info' }, [
         h('div', { class: 'slot-label' }, sl.label),
         h('div', { class: 'slot-name' }, revealed ? it.name : ''),
-        h('div', { class: 'slot-sub' }, revealed ? (it.sub || it.jtype || it.cat) : '')
+        h('div', { class: 'slot-sub' }, revealed ? ((it.sub || it.jtype || it.cat) + (sl.reason ? ' · ' + sl.reason : '')) : '')
       ]));
       row.appendChild(h('div', { class: 'slot-actions' }, [
         iconBtn(icon.iconLock(sl.locked ? '#F6F4EF' : '#16150F'), () => store.toggleLock(i), { title: 'Lock', locked: sl.locked }),
@@ -136,24 +144,6 @@ function screenOutfit() {
       h('button', { class: 'btn btn-block', style: { border: '1px solid rgba(22,21,15,0.16)', background: s.outfitWorn ? '#16150F' : 'transparent', color: s.outfitWorn ? '#F6F4EF' : '#16150F' }, onclick: () => store.toggleWorn() }, [
         icon.iconCheck(), h('span', {}, s.outfitWorn ? 'Worn · Undo' : 'Mark this outfit worn')
       ]),
-      h('button', { class: 'btn btn-primary btn-block', style: { minHeight: '46px', marginTop: '2px' }, disabled: s.visualReviewBusy, onclick: () => store.evaluateCurrentOutfit() }, s.visualReviewBusy ? 'Evaluating visually…' : 'Evaluate this outfit'),
-      s.visualReview ? h('div', { class: 'settings-card', style: { marginTop: '12px' } }, [
-        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px' } }, [
-          h('div', { class: 'settings-card-title' }, 'Visual stylist'),
-          h('div', { class: 'eyebrow' }, s.visualReview.score + ' / 100')
-        ]),
-        h('div', { style: { marginTop: '8px', fontSize: '13px', fontWeight: '600', color: ac() } }, s.visualReview.verdict),
-        h('div', { style: { marginTop: '7px', fontSize: '12px', lineHeight: '1.6', color: '#4D493F' } }, s.visualReview.summary),
-        h('div', { class: 'eyebrow', style: { marginTop: '13px' } }, 'What works'),
-        ...(s.visualReview.strengths || []).map(x => h('div', { style: { marginTop: '5px', fontSize: '11.5px', lineHeight: '1.5' } }, '• ' + x)),
-        ...(s.visualReview.concerns || []).length ? [h('div', { class: 'eyebrow', style: { marginTop: '13px' } }, 'What could improve')] : [],
-        ...(s.visualReview.concerns || []).map(x => h('div', { style: { marginTop: '5px', fontSize: '11.5px', lineHeight: '1.5' } }, '• ' + x)),
-        ...(s.visualReview.changes || []).length ? [h('div', { class: 'eyebrow', style: { marginTop: '13px' } }, 'Suggested changes')] : [],
-        ...(s.visualReview.changes || []).map(x => h('div', { style: { marginTop: '5px', fontSize: '11.5px', lineHeight: '1.5' } }, '• ' + x)),
-        h('div', { class: 'eyebrow', style: { marginTop: '13px' } }, 'Fit for ' + s.mood),
-        h('div', { style: { marginTop: '5px', fontSize: '11.5px', lineHeight: '1.5' } }, s.visualReview.mood_fit),
-        ...(s.visualReview.limitations || []).length ? [h('div', { style: { marginTop: '10px', fontSize: '10px', lineHeight: '1.5', color: '#8A8579' } }, 'Limits: ' + s.visualReview.limitations.join(' · '))] : []
-      ]) : null,
       h('button', { class: 'btn btn-outline btn-block', style: { minHeight: '46px' }, onclick: () => store.planFromOutfit() }, s.plannedFromOutfit ? 'Added to planned outfits' : 'Add to planned outfits')
     ]));
     wrap.appendChild(box);

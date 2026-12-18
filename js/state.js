@@ -13,7 +13,7 @@ function freshState() {
     screen: 'put',
     closetView: DEFAULT_CLOSET_VIEW,
     cat: 'All', sub: null, sort: 'all', moodFilter: null, q: '', openDropdown: null,
-    mood: 'Ethnic', pulled: false, base: null, moodAtPull: null, slots: [], reveal: 0,
+    mood: 'Ethnic', stylingTier: 'Safe', pulled: false, base: null, moodAtPull: null, slots: [], reveal: 0,
     outfitWorn: false, plannedFromOutfit: false, nonce: 0,
     prefs: {}, pairPrefs: {}, history: [], correct: 0, iqCard: null, lastVerdict: '', focusPair: null,
     events: [], nextEventId: 1,
@@ -223,7 +223,7 @@ class Store {
         }
         aiSlots.push({ label: d[0], locked: !!lockedId, candidates: prepared });
       }
-      const result = await styleOutfit(apiKey, st0.mood, aiSlots, workspaceId);
+      const result = await styleOutfit(apiKey, st0.mood, aiSlots, workspaceId, st0.stylingTier || 'Safe');
       const slots = defs.map((d, idx) => {
         const group = aiSlots[idx];
         const answer = (result.selections || []).find(a => a.slot_index === idx);
@@ -235,7 +235,7 @@ class Store {
       this.set({
         stylistBusy: false, pulled: true, base: baseKey, moodAtPull: st0.mood, slots,
         reveal: slots.length, outfitWorn: false, plannedFromOutfit: false,
-        stylistSummary: { summary: result.summary, styleDirection: result.styleDirection, cautions: result.cautions || [] }, forceBaseId: null
+        stylistSummary: { summary: result.summary, styleDirection: result.styleDirection, cautions: result.cautions || [], tier: st0.stylingTier || 'Safe' }, forceBaseId: null
       });
       if (!slots.some(sl => sl.itemId)) this.flash('No compatible pieces found. Add more photographed items or try another occasion.');
     } catch (e) {

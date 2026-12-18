@@ -101,6 +101,19 @@ function screenOutfit() {
   wrap.appendChild(h('div', { class: 'chip-row', style: { marginTop: '9px', flexWrap: 'wrap' } },
     bases.map(m => chip(m, s.mood === m, () => store.set({ mood: m })))));
 
+  wrap.appendChild(h('div', { class: 'eyebrow', style: { marginTop: '22px' } }, 'Styling direction'));
+  wrap.appendChild(h('div', { class: 'chip-row styling-tier-choices', style: { marginTop: '9px', flexWrap: 'wrap' } },
+    [
+      ['Safe', 'Familiar and reliable'],
+      ['Experimental', 'Unexpected combinations'],
+      ['Bold', 'Statement-making looks']
+    ].map(([tier, description]) => h('button', {
+      class: 'styling-tier' + ((s.stylingTier || 'Safe') === tier ? ' active' : ''),
+      type: 'button',
+      'aria-pressed': String((s.stylingTier || 'Safe') === tier),
+      onclick: () => store.set({ stylingTier: tier })
+    }, [h('span', { class: 'styling-tier-name' }, tier), h('span', { class: 'styling-tier-desc' }, description)]))));
+
   const holdLocks = s.pulled && s.moodAtPull === s.mood && SLOTSETS[s.base] && s.slots.some(x => x.locked && x.itemId);
   const pullLabel = !s.pulled ? 'Pull an outfit' : (holdLocks ? 'Pull around the locks' : 'Pull another outfit');
   wrap.appendChild(h('button', { class: 'btn btn-primary btn-block', style: { marginTop: '20px' }, disabled: s.stylistBusy, onclick: () => store.pull() }, [
@@ -113,7 +126,7 @@ function screenOutfit() {
     const lockedCount = s.slots.filter(x => x.locked).length;
     const box = h('div', { style: { marginTop: '26px' } });
     box.appendChild(h('div', { style: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', borderBottom: '1px solid rgba(22,21,15,0.14)', paddingBottom: '8px' } }, [
-      h('div', { style: { fontSize: '9px', letterSpacing: '0.18em', textTransform: 'uppercase', color: '#16150F' } }, s.mood + ' · ' + (s.base || '')),
+      h('div', { style: { fontSize: '9px', letterSpacing: '0.18em', textTransform: 'uppercase', color: '#16150F' } }, s.mood + ' · ' + (s.stylistSummary?.tier || s.stylingTier || 'Safe') + ' · ' + (s.base || '')),
       h('div', { class: 'eyebrow' }, lockedCount ? lockedCount + ' locked' : 'Tap lock to hold a piece')
     ]));
     if (s.stylistSummary) {

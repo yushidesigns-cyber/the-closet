@@ -1,7 +1,7 @@
 import { CATS, TINT, JTYPES, BASE_MOODS, SUBS, PAIRS, SLOTSETS, BASE_BY_MOOD, BASE_CATS, BASE_KEY_BY_CAT, ACCENT,
-  DEFAULT_CLOSET_VIEW, ASSEMBLE_PACE, SEED } from './constants.js?v=18';
+  DEFAULT_CLOSET_VIEW, ASSEMBLE_PACE, SEED } from './constants.js?v=19';
 import { kvGet, kvSet, photoPut, photoDelete, photoGet } from './db.js?v=18';
-import { resizeImageToBase64, analyzeInspiration, matchCandidates, evaluateOutfit, analyzeWardrobeItem, styleOutfit } from './claude.js?v=22';
+import { resizeImageToBase64, analyzeInspiration, matchCandidates, evaluateOutfit, analyzeWardrobeItem, styleOutfit } from './claude.js?v=23';
 
 const STATE_KEY = 'state';
 
@@ -180,7 +180,7 @@ class Store {
     const previousSlots = st0.slots.slice();
     const bases = BASE_BY_MOOD[st0.mood] || BASE_BY_MOOD.Casual;
     const holdLocks = st0.pulled && st0.moodAtPull === st0.mood && SLOTSETS[st0.base] && st0.slots.some(x => x.locked && x.itemId);
-    const requiredSlots = { saree: ['Saree','Blouse'], lehenga: ['Lehenga','Blouse'], dress: ['Main outfit'], suit: ['Main outfit'], separates: ['Top','Bottom'], jumpsuit: ['Main outfit'] };
+    const requiredSlots = { saree: ['Saree','Blouse'], lehenga: ['Lehenga'], dress: ['Main outfit'], suit: ['Main outfit'], separates: ['Top','Bottom'], jumpsuit: ['Main outfit'] };
     const canFillRequired = key => (requiredSlots[key] || []).every(label => {
       const def = SLOTSETS[key].find(d => d[0] === label);
       if (!def) return false;

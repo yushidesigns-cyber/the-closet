@@ -1,8 +1,9 @@
 import { h, clear } from './dom.js?v=18';
-import { store } from './state.js?v=18';
+import { renderStyleProfile } from './style-profile-ui.js?v=5';
+import { store } from './state.js?v=26';
 import { getPhotoUrl } from './photos.js?v=18';
-import { exportBackup } from './backup.js?v=18';
-import { CATS, JTYPES, BASE_MOODS, NAV, NAV_ICONS, PAIRS, SLOTSETS, BASE_CATS, APP_VERSION } from './constants.js?v=18';
+import { exportBackup } from './backup.js?v=20';
+import { CATS, JTYPES, BASE_MOODS, NAV, NAV_ICONS, PAIRS, SLOTSETS, BASE_CATS, APP_VERSION } from './constants.js?v=19';
 import * as icon from './icons.js?v=18';
 
 const ac = () => store.accent();
@@ -100,10 +101,23 @@ function screenOutfit() {
   wrap.appendChild(h('div', { class: 'chip-row', style: { marginTop: '9px', flexWrap: 'wrap' } },
     bases.map(m => chip(m, s.mood === m, () => store.set({ mood: m })))));
 
+  wrap.appendChild(h('div', { class: 'eyebrow', style: { marginTop: '22px' } }, 'Styling direction'));
+  wrap.appendChild(h('div', { class: 'chip-row styling-tier-choices', style: { marginTop: '9px', flexWrap: 'wrap' } },
+    [
+      ['Safe', 'Familiar and reliable'],
+      ['Experimental', 'Unexpected combinations'],
+      ['Bold', 'Statement-making looks']
+    ].map(([tier, description]) => h('button', {
+      class: 'styling-tier' + ((s.stylingTier || 'Safe') === tier ? ' active' : ''),
+      type: 'button',
+      'aria-pressed': String((s.stylingTier || 'Safe') === tier),
+      onclick: () => store.set({ stylingTier: tier })
+    }, [h('span', { class: 'styling-tier-name' }, tier), h('span', { class: 'styling-tier-desc' }, description)]))));
+
   const holdLocks = s.pulled && s.moodAtPull === s.mood && SLOTSETS[s.base] && s.slots.some(x => x.locked && x.itemId);
   const pullLabel = !s.pulled ? 'Pull an outfit' : (holdLocks ? 'Pull around the locks' : 'Pull another outfit');
-  wrap.appendChild(h('button', { class: 'btn btn-primary btn-block', style: { marginTop: '20px' }, onclick: () => store.pull() }, [
-    h('span', {}, pullLabel), icon.iconPull()
+  wrap.appendChild(h('button', { class: 'btn btn-primary btn-block', style: { marginTop: '20px' }, disabled: s.stylistBusy, onclick: () => store.pull() }, [
+    h('span', {}, s.stylistBusy ? 'Styling your outfit…' : pullLabel), icon.iconPull()
   ]));
   wrap.appendChild(h('button', { class: 'btn btn-outline btn-block', style: { marginTop: '8px' }, onclick: () => store.openBasePicker() }, 'Build around a piece'));
   wrap.appendChild(h('button', { class: 'btn btn-outline btn-block', style: { marginTop: '8px' }, onclick: () => store.openInspo() }, 'Match an inspiration photo'));
@@ -112,9 +126,17 @@ function screenOutfit() {
     const lockedCount = s.slots.filter(x => x.locked).length;
     const box = h('div', { style: { marginTop: '26px' } });
     box.appendChild(h('div', { style: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', borderBottom: '1px solid rgba(22,21,15,0.14)', paddingBottom: '8px' } }, [
-      h('div', { style: { fontSize: '9px', letterSpacing: '0.18em', textTransform: 'uppercase', color: '#16150F' } }, s.mood + ' · ' + (s.base || '')),
+      h('div', { style: { fontSize: '9px', letterSpacing: '0.18em', textTransform: 'uppercase', color: '#16150F' } }, s.mood + ' · ' + (s.stylistSummary?.tier || s.stylingTier || 'Safe') + ' · ' + (s.base || '')),
       h('div', { class: 'eyebrow' }, lockedCount ? lockedCount + ' locked' : 'Tap lock to hold a piece')
     ]));
+    if (s.stylistSummary) {
+      box.appendChild(h('div', { class: 'settings-card', style: { marginTop: '14px' } }, [
+        h('div', { class: 'eyebrow' }, 'Visual direction'),
+        h('div', { style: { marginTop: '6px', fontSize: '13px', lineHeight: '1.6', color: '#4D493F' } }, s.stylistSummary.styleDirection || ''),
+        h('div', { style: { marginTop: '6px', fontSize: '12px', lineHeight: '1.6', color: '#6B665B' } }, s.stylistSummary.summary || ''),
+        ...(s.stylistSummary.cautions || []).map(x => h('div', { style: { marginTop: '5px', fontSize: '11px', lineHeight: '1.5', color: ac() } }, 'Note: ' + x))
+      ]));
+    }
     s.slots.forEach((sl, i) => {
       if (!sl.itemId) return; // nothing suitable was found for this slot — don't show a dead row
       const it = store.byId(sl.itemId);
@@ -124,7 +146,7 @@ function screenOutfit() {
       row.appendChild(h('div', { class: 'slot-info' }, [
         h('div', { class: 'slot-label' }, sl.label),
         h('div', { class: 'slot-name' }, revealed ? it.name : ''),
-        h('div', { class: 'slot-sub' }, revealed ? (it.sub || it.jtype || it.cat) : '')
+        h('div', { class: 'slot-sub' }, revealed ? ((it.sub || it.jtype || it.cat) + (sl.reason ? ' · ' + sl.reason : '')) : '')
       ]));
       row.appendChild(h('div', { class: 'slot-actions' }, [
         iconBtn(icon.iconLock(sl.locked ? '#F6F4EF' : '#16150F'), () => store.toggleLock(i), { title: 'Lock', locked: sl.locked }),
@@ -391,11 +413,81 @@ function screenPlanned() {
   return wrap;
 }
 
-function screenSettings() {
+function screenSettingsAll() {
   const s = store.state;
   const wrap = h('div', { class: 'screen-pad' });
   wrap.appendChild(eyebrow('Taxonomy & data'));
   wrap.appendChild(h('div', { class: 'title-serif', style: { fontSize: '40px', marginTop: '6px' } }, 'Settings'));
+
+  // Personal style questionnaire. Each user creates their own local profile.
+  const styleCard = h('div', { class: 'settings-card' });
+  styleCard.appendChild(h('div', { class: 'settings-card-title' }, 'Personal style profile'));
+  styleCard.appendChild(h('div', { style: { marginTop: '8px', fontSize: '11.5px', lineHeight: '1.6', color: '#6B665B' } },
+    'Answer these questions to teach Fashion IQ how you like to dress. Your answers stay in this browser on this device. Nothing is pre-filled for you.'));
+  const sp = s.personalStyleProfile || {};
+  const profileFields = [
+    ['body.heightInches', 'How tall are you? (inches)', 'e.g. 63', false],
+    ['body.bustInches', 'What is your bust measurement? (inches)', 'Optional', false],
+    ['body.waistInches', 'What is your waist measurement? (inches)', 'Optional', false],
+    ['body.hipInches', 'What is your hip measurement? (inches)', 'Optional', false],
+    ['body.fitGoals', 'What would you like your outfits to emphasise?', 'e.g. define waist, balance proportions, accentuate curves', true],
+    ['fit.waistAndHipSilhouettes', 'How do you like clothes to fit at the waist and hips?', 'Describe preferred fits', true],
+    ['fit.hipAndThighFits', 'How should bottoms fit around your hips and thighs?', 'e.g. skim, fitted, flowing', true],
+    ['fit.preferredNecklines', 'Which necklines do you enjoy?', 'e.g. V-neck, scoop, square, wrap', true],
+    ['fit.avoidedNecklines', 'Which necklines or cuts do you avoid?', 'Optional', true],
+    ['fit.croppedTops', 'How do you feel about cropped tops?', 'Your preference', false],
+    ['fit.bottomRise', 'Which bottom rises do you prefer?', 'e.g. mid-rise, high-rise', true],
+    ['fit.dressSilhouettes', 'Which dress silhouettes do you enjoy?', 'e.g. wrap, fit-and-flare, bodycon', true],
+    ['fit.exposureComfort', 'How comfortable are you showing midriff, back, shoulders, arms and legs?', 'Describe any boundaries', true],
+    ['fit.bustSupport', 'What kind of bust support or room do you prefer?', 'Depends on garment, or describe', false],
+    ['fabrics.preferred', 'Which fabrics do you enjoy wearing?', 'e.g. cotton, linen, silk', true],
+    ['fabrics.avoid', 'Which fabrics or finishes do you dislike?', 'e.g. clingy, stiff, satin-like polyester', true],
+    ['fabrics.construction', 'Do you prefer structured, soft, draped or a mix?', 'Describe what you like', false],
+    ['fabrics.layering', 'How do you feel about layering?', 'Consider your climate', false],
+    ['palette.colourSeason', 'Do you know your colour season?', 'Optional, e.g. Dark Autumn', false],
+    ['palette.temperature', 'Do you prefer warm, cool or neutral colours?', 'Your preference', false],
+    ['palette.preferredColours', 'Which colours do you love wearing?', 'List favourite colours', true],
+    ['palette.dislikedColours', 'Which colours do you avoid?', 'List colours or shades', true],
+    ['palette.styling', 'How do you like colours combined?', 'e.g. tonal, harmonious, colour blocking, neutrals', true],
+    ['prints.preferred', 'What prints and patterns do you enjoy?', 'e.g. solids, delicate prints, florals', true],
+    ['occasions.priorities', 'What occasions should Fashion IQ style for?', 'e.g. work, brunch, parties, ethnic wear, travel', true],
+    ['occasions.daytimeEffort', 'How dressed up do you like to be for daytime occasions?', 'Your preference', false],
+    ['occasions.dinnerDirection', 'What is your preferred direction for evening outfits?', 'e.g. elegant, relaxed, glamorous', false],
+    ['occasions.partyDetails', 'Are there party details you enjoy or avoid?', 'e.g. shimmer, sequins, sheer fabrics', true],
+    ['occasions.ethnicWear.mostWorn', 'Which Indian outfits do you wear most?', 'e.g. sarees, suits, kurtas, lehengas', true],
+    ['occasions.ethnicWear.everyday', 'How do you prefer everyday ethnic styling?', 'e.g. contemporary, traditional, fusion', false],
+    ['occasions.ethnicWear.formalOrSpecial', 'How do you prefer formal or special ethnic styling?', 'e.g. traditional, contemporary, fusion', false],
+    ['occasions.travel', 'What matters most in travel outfits?', 'e.g. comfort, rewearing, versatility', true],
+    ['accessories.jewelleryMetal', 'Which jewellery metals do you prefer?', 'e.g. gold, silver, rose gold, mixed', false],
+    ['accessories.jewelleryStyle', 'What jewellery styles do you enjoy?', 'Depends on the outfit, or describe', false],
+    ['accessories.beltsAndStylingDetails', 'Which accessories do you enjoy?', 'e.g. belts, scarves, hair accessories', true],
+    ['accessories.footwear', 'Which footwear styles do you wear?', 'e.g. heels, flats, sneakers, boots', true],
+    ['accessories.bags', 'Which bag styles do you use?', 'e.g. handbags, shoulder bags, totes', true],
+    ['accessories.heelHeight', 'Do you have any heel-height or comfort limits?', 'Optional', false],
+    ['stylingApproach.generationDirections', 'How adventurous should outfit suggestions be?', 'e.g. safe, experimental, bold, a mix', true],
+    ['stylingApproach.wardrobeFirst', 'Should Fashion IQ prioritise clothes you already own?', 'Yes / no and any details', false],
+    ['stylingApproach.discovery', 'Are you open to discovering unfamiliar combinations?', 'Describe how adventurous you want to be', false],
+    ['stylingApproach.explanationDefault', 'How much explanation do you want with each outfit?', 'Brief reasoning by default, or describe', false],
+    ['stylingApproach.seasonControl', 'Which seasonal styling options do you need?', 'e.g. summer, winter, all seasons', true],
+    ['learning.ratingOptions', 'How would you like to give outfit feedback?', 'e.g. Loved it, Liked it, Not for me', true]
+  ];
+  function readStylePath(path) {
+    return path.split('.').reduce((value, key) => value && value[key], sp);
+  }
+  profileFields.forEach(([path, question, placeholder, list]) => {
+    const current = readStylePath(path);
+    styleCard.appendChild(h('div', { class: 'sheet-field-label', style: { marginTop: '13px', lineHeight: '1.45' } }, question));
+    styleCard.appendChild(textField({
+      value: Array.isArray(current) ? current.join(', ') : (current == null ? '' : String(current)),
+      placeholder,
+      focusKey: 'style-profile-' + path,
+      onInput: value => store.updateStyleProfile(path, list ? value.split(',').map(x => x.trim()).filter(Boolean) : (path.startsWith('body.') && path.endsWith('Inches') ? (value.trim() === '' ? null : Number(value)) : value))
+    }));
+  });
+  styleCard.appendChild(h('div', { style: { marginTop: '14px', fontSize: '10.5px', lineHeight: '1.55', color: '#8A8579' } },
+    sp.completedAt ? 'Your profile is saved locally. You can return and change any answer.' : 'You can skip questions you are unsure about. Your answers are saved locally as you go.'));
+  styleCard.appendChild(h('button', { class: 'btn btn-primary btn-block', style: { marginTop: '14px' }, onclick: () => store.completeStyleProfile() }, sp.completedAt ? 'Save profile changes' : 'Save my style profile'));
+  wrap.appendChild(styleCard);
 
   // categories
   const catCard = h('div', { class: 'settings-card' });
@@ -469,7 +561,7 @@ function screenSettings() {
   const aiCard = h('div', { class: 'settings-card' });
   aiCard.appendChild(h('div', { class: 'settings-card-title' }, 'Claude fashion match'));
   aiCard.appendChild(h('div', { style: { marginTop: '10px', fontSize: '11px', lineHeight: '1.6', color: '#6B665B' } },
-    'Powers "Match an inspiration photo" on the Outfit screen. Calls Claude directly from this browser using your own key. Included in exported backups so restoring one carries it over — keep that file as private as the key itself.'));
+    'Powers visual outfit evaluation and inspiration matching with Claude Sonnet 5.5. Outfit photos are sent to Anthropic for analysis. Calls Claude directly from this browser using your own key. Included in exported backups so restoring one carries it over — keep that file as private as the key itself.'));
   aiCard.appendChild(h('div', { class: 'field-row' }, [
     textField({ type: 'password', value: s.claudeApiKey, placeholder: 'sk-ant-…', focusKey: 'claude-key', onInput: v => store.mutate(st => { st.claudeApiKey = v; }) }),
     h('button', { class: 'btn btn-primary', onclick: () => { store.set({ claudeApiKey: store.state.claudeApiKey }); store.flash('API key saved.'); } }, 'Save')
@@ -487,6 +579,32 @@ function screenSettings() {
   wrap.appendChild(aiCard);
 
   // data
+  // Backfill visual profiles for existing wardrobe photos.
+  const profileCard = h('div', { class: 'settings-card' });
+  const profilePending = s.items.filter(i => i.photoId && (
+    !i.visualProfile || i.visualProfile.status !== 'ready' ||
+    i.visualProfile.sourcePhotoId !== i.photoId
+  )).length;
+  profileCard.appendChild(h('div', { class: 'settings-card-title' }, 'Wardrobe visual profiles'));
+  profileCard.appendChild(h('div', { style: { marginTop: '9px', fontSize: '11.5px', lineHeight: '1.6', color: '#6B665B' } },
+    profilePending
+      ? profilePending + ' photographed piece(s) still need visual analysis. Claude will analyse them one by one and preserve your existing corrections.'
+      : 'All photographed pieces have up-to-date visual profiles.'));
+  if (s.profileBackfill?.running) {
+    profileCard.appendChild(h('div', { style: { marginTop: '10px', fontSize: '11px', color: ac() } },
+      'Analysing ' + s.profileBackfill.done + ' of ' + s.profileBackfill.total + ' · ' + s.profileBackfill.failed + ' failed'));
+  } else if (s.profileBackfill?.total) {
+    profileCard.appendChild(h('div', { style: { marginTop: '8px', fontSize: '10.5px', color: '#8A8579' } },
+      'Last run: ' + s.profileBackfill.done + ' analysed · ' + s.profileBackfill.failed + ' failed.'));
+  }
+  profileCard.appendChild(h('button', {
+    class: 'btn btn-outline',
+    style: { marginTop: '11px', width: '100%', minHeight: '44px', fontSize: '10px' },
+    disabled: !!s.profileBackfill?.running || profilePending === 0 || !s.claudeApiKey,
+    onclick: () => store.analyzeMissingVisualProfiles()
+  }, s.profileBackfill?.running ? 'Analysing wardrobe…' : 'Analyse missing profiles (' + profilePending + ')'));
+  wrap.appendChild(profileCard);
+
   const dataCard = h('div', { class: 'settings-card' });
   dataCard.appendChild(h('div', { class: 'settings-card-title' }, 'Wardrobe data'));
   dataCard.appendChild(h('div', { style: { marginTop: '10px', fontSize: '11.5px', lineHeight: '1.6', color: '#6B665B' } },
@@ -508,17 +626,95 @@ function screenSettings() {
   return wrap;
 }
 
+// Settings is a small section hub. Each control group gets its own page so
+// users never have to scroll through unrelated settings.
+function screenSettings() {
+  const s = store.state;
+  const all = screenSettingsAll();
+  const nodes = Array.from(all.childNodes);
+  const pages = {
+    profile: { title: 'My Style Profile', index: 2, description: 'Build a personal styling profile in a few short steps. Your answers stay on this device.' },
+    categories: { title: 'Wardrobe categories', index: 3, description: 'Rename, add or remove the main categories in your closet.' },
+    subcategories: { title: 'Subcategories', index: 4, description: 'Organise each wardrobe category with its own subcategories.' },
+    tags: { title: 'Occasion & mood tags', index: 5, description: 'Create tags you can use to describe when and how you wear each piece.' },
+    claude: { title: 'Claude fashion match', index: 6, description: 'Connect your Anthropic API key for outfit matching and visual analysis.' },
+    visual: { title: 'Wardrobe visual profiles', index: 7, description: 'Analyse photographed wardrobe pieces and review their visual details.' },
+    data: { title: 'Data Backup', index: 8, description: 'Restore deleted pieces, export a backup or import an existing backup.' }
+  };
+  const requestedPage = s.settingsPage || 'home';
+  const page = requestedPage === 'home' || Object.prototype.hasOwnProperty.call(pages, requestedPage) ? requestedPage : 'home';
+  const wrap = h('div', { class: 'screen-pad settings-shell' });
+  const head = h('div', { class: 'settings-page-head' });
+  head.appendChild(eyebrow('The Closet · Settings'));
+  head.appendChild(h('div', { class: 'title-serif', style: { fontSize: '38px', marginTop: '6px' } }, 'Settings'));
+  if (page !== 'home') {
+    const meta = pages[page];
+    head.appendChild(h('button', { class: 'btn btn-ghost', style: { marginTop: '12px', minHeight: '34px', padding: '0 4px', minWidth: 0 }, onclick: () => store.set({ settingsPage: 'home' }) }, '← All settings'));
+    head.appendChild(h('div', { class: 'settings-card-title', style: { marginTop: '14px' } }, meta.title));
+    head.appendChild(h('div', { style: { marginTop: '5px', fontSize: '11.5px', lineHeight: '1.6', color: '#6B665B' } }, meta.description));
+  } else {
+    head.appendChild(h('div', { style: { marginTop: '6px', fontSize: '11.5px', lineHeight: '1.6', color: '#6B665B' } }, 'Choose a section to manage your profile and wardrobe.'));
+  }
+  wrap.appendChild(head);
+
+  function settingLink(title, detail, key, nested) {
+    return h('button', { class: 'settings-link', onclick: () => store.set({ settingsPage: key }) }, [
+      h('div', { class: 'settings-link-copy' }, [
+        h('div', { class: 'settings-link-title' }, title),
+        h('div', { class: 'settings-link-detail' }, detail)
+      ]),
+      h('span', { class: 'settings-link-arrow' }, '↗')
+    ]);
+  }
+  if (page === 'home') {
+    const list = h('div', { class: 'settings-links' });
+    list.appendChild(settingLink('My Style Profile', s.personalStyleProfile?.completedAt ? 'Your personal styling preferences are saved' : 'Create your personal styling profile', 'profile'));
+    const wardrobe = h('div', { class: 'settings-group' }, [
+      h('div', { class: 'settings-group-title' }, 'Wardrobe settings'),
+      h('div', { class: 'settings-group-links' }, [
+        settingLink('Wardrobe categories', store.allCats().length + ' main categories', 'categories'),
+        settingLink('Subcategories', 'Organise items within each category', 'subcategories'),
+        settingLink('Occasion & mood tags', s.tags.length + ' custom tags', 'tags')
+      ])
+    ]);
+    list.appendChild(wardrobe);
+    const claude = h('div', { class: 'settings-group' }, [
+      h('div', { class: 'settings-group-title' }, 'Claude integration'),
+      h('div', { class: 'settings-group-links' }, [
+        settingLink('Claude fashion match', s.claudeApiKey ? 'API key saved on this device' : 'Connect your own Anthropic API key', 'claude'),
+        settingLink('Wardrobe visual profiles', 'Analyse and review photographed items', 'visual')
+      ])
+    ]);
+    list.appendChild(claude);
+    list.appendChild(settingLink('Data Backup', 'Backups, restore and recently deleted items', 'data'));
+    wrap.appendChild(list);
+    return wrap;
+  }
+
+  const selected = nodes[pages[page].index];
+  if (!selected) {
+    wrap.appendChild(h('div', { class: 'settings-card' }, 'This settings page could not be opened. Return to All settings and choose a section.'));
+    return wrap;
+  }
+  if (page === 'profile') {
+    renderStyleProfile(wrap, store);
+    return wrap;
+  }
+  wrap.appendChild(selected);
+  return wrap;
+}
+
 // ── sheet (add/edit piece) ───────────────────────────────────────────
 function renderSheet() {
   const s = store.state;
   if (!s.sheet) return null;
   const sh = s.sheet;
   const overlay = h('div', { class: 'sheet-overlay' });
-  overlay.appendChild(h('div', { class: 'sheet-scrim', onclick: () => store.setOverlay({ sheet: null }) }));
+  overlay.appendChild(h('div', { class: 'sheet-scrim', onclick: () => store.closeSheet() }));
   const sheet = h('div', { class: 'sheet' });
   sheet.appendChild(h('div', { class: 'sheet-head' }, [
     h('div', { class: 'sheet-title' }, sh.id ? 'Edit piece' : 'Add a piece'),
-    h('button', { class: 'btn btn-ghost', style: { minHeight: '36px', padding: '0 6px', minWidth: 0, fontSize: '10px', letterSpacing: '0.14em' }, onclick: () => store.setOverlay({ sheet: null }) }, 'Cancel')
+    h('button', { class: 'btn btn-ghost', style: { minHeight: '36px', padding: '0 6px', minWidth: 0, fontSize: '10px', letterSpacing: '0.14em' }, onclick: () => store.closeSheet() }, 'Close')
   ]));
 
   const photoRow = h('div', { class: 'photo-row' });
@@ -560,7 +756,42 @@ function renderSheet() {
     return h('button', { class: 'sheet-chip' + (has ? ' active' : ''), onclick: () => { const cur = store.state.sheet; const nowHas = cur.moods.includes(m); store.setOverlay({ sheet: { ...cur, moods: nowHas ? cur.moods.filter(x => x !== m) : cur.moods.concat([m]) } }); } }, m);
   })));
 
-  sheet.appendChild(h('button', { class: 'btn btn-primary btn-block', style: { marginTop: '20px', letterSpacing: '0.18em' }, onclick: () => store.saveSheet() }, sh.id ? 'Save changes' : 'Save to closet'));
+  if (sh.id && sh.visualProfile) {
+    const vp = sh.visualProfile;
+    const ai = vp.attributes || {};
+    const effective = key => (vp.overrides && Object.prototype.hasOwnProperty.call(vp.overrides, key)) ? vp.overrides[key] : ai[key];
+    const profile = h('div', { style: { marginTop: '22px', paddingTop: '18px', borderTop: '1px solid rgba(22,21,15,0.14)' } });
+    profile.appendChild(h('div', { class: 'sheet-field-label' }, 'AI visual profile'));
+    const statusText = vp.status === 'analyzing' ? 'Analysing photo…' : vp.status === 'ready' ? 'Profile ready · You can edit any field' : vp.status === 'failed' ? 'Analysis could not be completed' : 'Waiting for analysis';
+    profile.appendChild(h('div', { style: { fontSize: '11px', color: '#6B665B', lineHeight: '1.6', marginBottom: '12px' } }, statusText + (vp.note ? ' ' + vp.note : '')));
+    const fields = [
+      ['garmentType','Item type',false],['subtype','Subtype',false],
+      ['primaryColors','Main colours',true],['secondaryColors','Secondary colours',true],
+      ['pattern','Pattern',false],['print','Print',false],['texture','Texture',false],
+      ['fabricAppearance','Fabric appearance',false],['fit','Fit',false],
+      ['silhouette','Silhouette',false],['shape','Shape',false],
+      ['formality','Formality',false],['occasions','Likely occasions',true],
+      ['styleTraits','Style character',true],['visualNotes','Visual notes',false],['uncertain','Uncertain details',true]
+    ];
+    if (vp.status === 'ready' || vp.status === 'failed') {
+      fields.forEach(([key,label,isList]) => {
+        const value = effective(key);
+        profile.appendChild(h('div', { class: 'sheet-field-label', style: { marginTop: '10px' } }, label));
+        profile.appendChild(textField({
+          value: Array.isArray(value) ? value.join(', ') : (value || ''),
+          placeholder: 'Not identified',
+          focusKey: 'visual-profile-' + key,
+          onInput: v => store.updateVisualProfile(key, isList ? v.split(',').map(x => x.trim()).filter(Boolean) : v)
+        }));
+      });
+    }
+    if (vp.status === 'failed' || vp.status === 'pending') {
+      profile.appendChild(h('button', { class: 'btn btn-outline btn-block', style: { marginTop: '12px' }, onclick: () => store.analyzeItemVisual(sh.id) }, 'Analyse photo'));
+    }
+    sheet.appendChild(profile);
+  }
+
+  sheet.appendChild(h('button', { class: 'btn btn-primary btn-block', style: { marginTop: '20px', letterSpacing: '0.18em' }, onclick: () => sh.saved ? store.closeSheet() : store.saveSheet() }, sh.saved ? 'Done' : (sh.id ? 'Save changes' : 'Save to closet')));
 
   overlay.appendChild(sheet);
   return overlay;

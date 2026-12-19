@@ -1,7 +1,7 @@
 import { CATS, TINT, JTYPES, BASE_MOODS, SUBS, PAIRS, SLOTSETS, BASE_BY_MOOD, BASE_CATS, BASE_KEY_BY_CAT, ACCENT,
-  DEFAULT_CLOSET_VIEW, ASSEMBLE_PACE, SEED } from './constants.js?v=18';
+  DEFAULT_CLOSET_VIEW, ASSEMBLE_PACE, SEED } from './constants.js?v=19';
 import { kvGet, kvSet, photoPut, photoDelete, photoGet } from './db.js?v=18';
-import { resizeImageToBase64, analyzeInspiration, matchCandidates } from './claude.js?v=18';
+import { resizeImageToBase64, analyzeInspiration, matchCandidates, evaluateOutfit, analyzeWardrobeItem, styleOutfit } from './claude.js?v=23';
 
 const STATE_KEY = 'state';
 
@@ -9,10 +9,11 @@ function freshState() {
   const items = SEED.map((s, i) => ({ id: i + 1, name: s[0], cat: s[1], sub: s[2], moods: s[3], jtype: s[4], wears: s[5], fav: !!s[6], photoId: null }));
   return {
     items, nextId: items.length + 1, deleted: [],
+    personalStyleProfile: null,
     screen: 'put',
     closetView: DEFAULT_CLOSET_VIEW,
     cat: 'All', sub: null, sort: 'all', moodFilter: null, q: '', openDropdown: null,
-    mood: 'Ethnic', pulled: false, base: null, moodAtPull: null, slots: [], reveal: 0,
+    mood: 'Ethnic', stylingTier: 'Safe', pulled: false, base: null, moodAtPull: null, slots: [], reveal: 0,
     outfitWorn: false, plannedFromOutfit: false, nonce: 0,
     prefs: {}, pairPrefs: {}, history: [], correct: 0, iqCard: null, lastVerdict: '', focusPair: null,
     events: [], nextEventId: 1,
@@ -20,7 +21,7 @@ function freshState() {
     customCats: [], catEdit: false, builtInRenames: {}, removedCats: [],
     subs: JSON.parse(JSON.stringify(SUBS)), tags: ['Wedding', 'Vacation', 'Date night', 'Temple'],
     newCat: '', newSub: '', newTag: '', settingsParent: 'Sarees', dataNote: '',
-    claudeApiKey: '', claudeWorkspaceId: '', inspo: null, basePicker: null
+    claudeApiKey: '', claudeWorkspaceId: '', inspo: null, basePicker: null, visualReview: null, visualReviewBusy: false, stylistBusy: false, stylistSummary: null, forceBaseId: null
   };
 }
 
@@ -32,7 +33,7 @@ function freshState() {
 // re-entering them. That does mean the exported file is as sensitive as the
 // key itself; that tradeoff is called out in the Settings copy.
 const PERSIST_KEYS = ['items', 'nextId', 'deleted', 'closetView', 'prefs', 'pairPrefs', 'history',
-  'correct', 'events', 'nextEventId', 'customCats', 'builtInRenames', 'removedCats', 'subs', 'tags', 'claudeApiKey', 'claudeWorkspaceId'];
+  'correct', 'events', 'nextEventId', 'personalStyleProfile', 'customCats', 'builtInRenames', 'removedCats', 'subs', 'tags', 'claudeApiKey', 'claudeWorkspaceId'];
 
 function pickPersisted(state) {
   const out = {};
@@ -54,6 +55,9 @@ class Store {
     try {
       const saved = await kvGet(STATE_KEY);
       if (saved && typeof saved === 'object') Object.assign(this.state, saved);
+      // Profiles created from the former app-wide example defaults were not user answers.
+      // Only retain profiles explicitly completed through the questionnaire.
+      if (this.state.personalStyleProfile && !this.state.personalStyleProfile.completedAt) this.state.personalStyleProfile = null;
     } catch (e) { console.warn('the-closet: failed to load saved state', e); }
   }
 
@@ -78,6 +82,26 @@ class Store {
     }, 200);
   }
   set(patch) { Object.assign(this.state, patch); this.notify(); }
+
+  // Update a nested personal-style preference without rebuilding the whole screen
+  // on every keystroke. Changes are persisted through the existing local-first store.
+  updateStyleProfile(path, value) {
+    if (!this.state.personalStyleProfile) this.state.personalStyleProfile = { version: 1, answers: {} };
+    const keys = path.split('.');
+    let target = this.state.personalStyleProfile;
+    for (let i = 0; i < keys.length - 1; i++) {
+      if (!target[keys[i]] || typeof target[keys[i]] !== 'object') target[keys[i]] = {};
+      target = target[keys[i]];
+    }
+    target[keys[keys.length - 1]] = value;
+    this._schedulePersist();
+  }
+
+  completeStyleProfile() {
+    if (!this.state.personalStyleProfile) this.state.personalStyleProfile = { version: 1, answers: {} };
+    this.state.personalStyleProfile.completedAt = new Date().toISOString();
+    this.flash('Personal style profile saved on this device.');
+  }
 
   flash(msg, undo) {
     this.timers.forEach(clearTimeout); this.timers = [];
@@ -141,45 +165,93 @@ class Store {
     if (this.state.outfitWorn) this.bumpWears(this.state.slots.map(s => s.itemId).filter(Boolean), -1);
     const mood = (item.moods && item.moods[0]) || this.state.mood;
     this.state.mood = mood;
-    this.state.nonce += 1;
-    const slots = this.buildOutfit(baseKey, false, itemId);
-    this.timers.forEach(clearTimeout); this.timers = [];
-    this.set({ basePicker: null, pulled: true, base: baseKey, mood, moodAtPull: mood, slots, reveal: 0, outfitWorn: false, plannedFromOutfit: false });
-    const pace = ASSEMBLE_PACE;
-    slots.forEach((_, i) => { const t = setTimeout(() => this.set({ reveal: i + 1 }), pace * (i + 1)); this.timers.push(t); });
+    this.state.forceBaseId = itemId;
+    this.set({ basePicker: null, mood, stylistSummary: null, pulled: false, slots: [], moodAtPull: null, outfitWorn: false });
+    this.pull();
   }
+
   openBasePicker() { this.setOverlay({ basePicker: { catFilter: 'All' } }); }
   closeBasePicker() { this.setOverlay({ basePicker: null }); }
   setBasePickerCat(cat) { const bp = this.state.basePicker; if (bp) this.setOverlay({ basePicker: { ...bp, catFilter: cat } }); }
-  pull() {
+  async pull() {
+    if (this.state.stylistBusy) return;
     if (this.state.outfitWorn) this.bumpWears(this.state.slots.map(s => s.itemId).filter(Boolean), -1);
     const st0 = this.state;
+    const previousSlots = st0.slots.slice();
     const bases = BASE_BY_MOOD[st0.mood] || BASE_BY_MOOD.Casual;
-    // an outfit built from an inspiration match has no real SLOTSETS base
-    // (its slots come from whatever Claude detected in the photo, not a
-    // fixed slot template) — re-pulling it always starts fresh rather than
-    // trying to "hold locks around" a base key that buildOutfit can't look up.
     const holdLocks = st0.pulled && st0.moodAtPull === st0.mood && SLOTSETS[st0.base] && st0.slots.some(x => x.locked && x.itemId);
-    const baseKey = holdLocks ? st0.base : bases[st0.nonce % bases.length];
+    const requiredSlots = { saree: ['Saree','Blouse'], lehenga: ['Lehenga'], dress: ['Main outfit'], suit: ['Main outfit'], separates: ['Top','Bottom'], jumpsuit: ['Main outfit'] };
+    const canFillRequired = key => (requiredSlots[key] || []).every(label => {
+      const def = SLOTSETS[key].find(d => d[0] === label);
+      if (!def) return false;
+      const locked = holdLocks && st0.base === key && st0.slots.find(x => x.label === label && x.locked && x.itemId);
+      const forced = label === SLOTSETS[key][0][0] && st0.forceBaseId ? this.byId(st0.forceBaseId) : null;
+      return !!(locked ? this.byId(locked.itemId) : forced || this.state.items.some(i => def[1].includes(i.cat) && (!def[2] || i.jtype === def[2])));
+    });
+    const availableBases = bases.filter(canFillRequired);
+    const baseKey = holdLocks ? st0.base : (availableBases.length ? availableBases[st0.nonce % availableBases.length] : bases[st0.nonce % bases.length]);
+    const defs = SLOTSETS[baseKey];
+    if (!canFillRequired(baseKey)) return this.flash(baseKey === 'separates' ? 'A complete separates outfit needs both a top and a bottom in your closet.' : 'There are not enough pieces for a complete outfit in this category.');
+    const apiKey = (st0.claudeApiKey || '').trim();
+    const workspaceId = (st0.claudeWorkspaceId || '').trim() || undefined;
+    if (!apiKey) return this.flash('Add your Claude API key in Settings to build a visually matched outfit.');
     this.state.nonce += 1;
-    const slots = this.buildOutfit(baseKey, holdLocks);
     this.timers.forEach(clearTimeout); this.timers = [];
-    this.set({ pulled: true, base: baseKey, moodAtPull: this.state.mood, slots, reveal: 0, outfitWorn: false, plannedFromOutfit: false });
-    if (holdLocks) this.flash(slots.filter(x => x.locked).length + ' locked · everything else re-pulled.');
-    const pace = ASSEMBLE_PACE;
-    slots.forEach((_, i) => { const t = setTimeout(() => this.set({ reveal: i + 1 }), pace * (i + 1)); this.timers.push(t); });
+    this.set({ stylistBusy: true, pulled: false, slots: [], reveal: 0, visualReview: null, stylistSummary: null, outfitWorn: false, plannedFromOutfit: false });
+    try {
+      const aiSlots = [];
+      for (let idx = 0; idx < defs.length; idx++) {
+        const d = defs[idx];
+        const old = holdLocks ? previousSlots.find(p => p.label === d[0]) : null;
+        const lockedId = old && old.locked && old.itemId ? old.itemId : (idx === 0 && st0.forceBaseId ? st0.forceBaseId : null);
+        let candidates = lockedId
+          ? [this.byId(lockedId)].filter(Boolean)
+          : this.state.items.filter(i => d[1].includes(i.cat) && (!d[2] || i.jtype === d[2]))
+              .slice().sort((a,b) => this.score(b, st0.mood)-this.score(a, st0.mood) || a.id-b.id).slice(0, 5);
+        const prepared = [];
+        for (const it of candidates) {
+          const vp = it.visualProfile && it.visualProfile.attributes ? it.visualProfile : null;
+          const profile = vp ? { ...vp.attributes, ...(vp.overrides || {}) } : null;
+          const candidate = { id: it.id, name: it.name, category: it.cat, subtype: it.sub || it.jtype || '', moods: it.moods || [], profile, base64: null, mediaType: 'image/jpeg' };
+          if (it.photoId) {
+            try {
+              const blob = await photoGet(it.photoId);
+              if (blob) Object.assign(candidate, await resizeImageToBase64(blob, 520));
+            } catch (e) { /* profile and item metadata remain available */ }
+          }
+          prepared.push(candidate);
+        }
+        aiSlots.push({ label: d[0], locked: !!lockedId, candidates: prepared });
+      }
+      const result = await styleOutfit(apiKey, st0.mood, aiSlots, workspaceId, st0.stylingTier || 'Safe');
+      const slots = defs.map((d, idx) => {
+        const group = aiSlots[idx];
+        const answer = (result.selections || []).find(a => a.slot_index === idx);
+        const chosen = group.locked ? group.candidates[0] : group.candidates.find(c => answer && c.id === answer.item_id);
+        return { label: d[0], cats: d[1], jtype: d[2], itemId: chosen ? chosen.id : null, locked: group.locked, nonce: st0.nonce + idx, reason: answer ? answer.reason : '' };
+      });
+      const missingRequired = (requiredSlots[baseKey] || []).filter(label => !slots.find(sl => sl.label === label && sl.itemId));
+      if (missingRequired.length) throw new Error('The stylist could not find a compatible ' + missingRequired.join(' and ').toLowerCase() + '. Try another mood or add more options to your closet.');
+      this.set({
+        stylistBusy: false, pulled: true, base: baseKey, moodAtPull: st0.mood, slots,
+        reveal: slots.length, outfitWorn: false, plannedFromOutfit: false,
+        stylistSummary: { summary: result.summary, styleDirection: result.styleDirection, cautions: result.cautions || [], tier: st0.stylingTier || 'Safe' }, forceBaseId: null
+      });
+      if (!slots.some(sl => sl.itemId)) this.flash('No compatible pieces found. Add more photographed items or try another occasion.');
+    } catch (e) {
+      this.set({ stylistBusy: false, pulled: false, slots: [], stylistSummary: null, forceBaseId: null });
+      this.flash(e.message || 'Visual outfit building failed. Please try again.');
+    }
   }
+
   shuffleSlot(i) {
     if (this.state.outfitWorn) return this.flash('Undo the worn state before changing pieces.');
-    const slots = this.state.slots.slice();
-    const sl = { ...slots[i] };
-    const exclude = slots.filter((x, j) => j !== i && x.itemId).map(x => x.itemId);
-    const next = this.pick(sl.cats, sl.jtype, this.state.mood, exclude, (sl.nonce || 0) + 1);
-    sl.nonce = (sl.nonce || 0) + 1;
-    sl.itemId = next ? next.id : sl.itemId;
-    slots[i] = sl;
-    this.set({ slots, plannedFromOutfit: false });
+    if (this.state.stylistBusy) return;
+    const slots = this.state.slots.map((sl, index) => ({ ...sl, locked: index !== i && !!sl.itemId }));
+    this.set({ slots, stylistSummary: null });
+    this.pull();
   }
+
   toggleLock(i) {
     const slots = this.state.slots.slice();
     slots[i] = { ...slots[i], locked: !slots[i].locked };
@@ -362,8 +434,8 @@ class Store {
   wizNextSoft() { const w = this.state.wiz; if (!w) return; const steps = this.wizSteps(w); if (steps[w.step].k !== 'review') this.setOverlay({ wiz: { ...this.state.wiz, step: Math.min(steps.length - 1, w.step + 1) } }); }
 
   // ── sheet (add/edit piece) ──
-  openAdd() { this.setOverlay({ sheet: { name: '', cat: 'Sarees', sub: null, moods: [], jtype: null, photoId: null, photoPreviewUrl: null, pendingBlob: null } }); }
-  openEdit(it) { this.setOverlay({ sheet: { id: it.id, name: it.name, cat: it.cat, sub: it.sub, moods: it.moods.slice(), jtype: it.jtype, photoId: it.photoId || null, photoPreviewUrl: null, pendingBlob: null } }); }
+  openAdd() { this.setOverlay({ sheet: { name: '', cat: 'Sarees', sub: null, moods: [], jtype: null, photoId: null, photoPreviewUrl: null, pendingBlob: null, visualProfile: null, profileEditing: false } }); }
+  openEdit(it) { this.setOverlay({ sheet: { id: it.id, name: it.name, cat: it.cat, sub: it.sub, moods: it.moods.slice(), jtype: it.jtype, photoId: it.photoId || null, photoPreviewUrl: null, pendingBlob: null, visualProfile: it.visualProfile || null, profileEditing: false } }); }
   setSheetPendingPhoto(blob, previewUrl) {
     const sh = this.state.sheet; if (!sh) return;
     if (sh.photoPreviewUrl) URL.revokeObjectURL(sh.photoPreviewUrl);
@@ -371,7 +443,7 @@ class Store {
   }
   async saveSheet() {
     const sh = this.state.sheet;
-    if (!sh.name.trim()) return this.flash('An item needs a name.');
+    if (!sh || !sh.name.trim()) return this.flash('An item needs a name.');
     let photoId = sh.photoId || null;
     if (sh.pendingBlob) {
       const oldId = photoId;
@@ -380,17 +452,90 @@ class Store {
       if (oldId && oldId !== photoId) await photoDelete(oldId).catch(() => {});
     }
     if (sh.photoPreviewUrl) URL.revokeObjectURL(sh.photoPreviewUrl);
+    let itemId = sh.id;
     if (sh.id) {
       this.state.items = this.state.items.map(i => i.id === sh.id ? { ...i, name: sh.name.trim(), cat: sh.cat, sub: sh.sub, moods: sh.moods, jtype: sh.jtype, photoId } : i);
-      this.set({ sheet: null, closetView: DEFAULT_CLOSET_VIEW });
-      this.flash('Piece updated.');
     } else {
-      this.state.items = [{ id: this.state.nextId, name: sh.name.trim(), cat: sh.cat, sub: sh.sub, moods: sh.moods, jtype: sh.jtype, wears: 0, fav: false, photoId }].concat(this.state.items);
-      this.state.nextId += 1;
-      this.set({ sheet: null, closetView: DEFAULT_CLOSET_VIEW });
-      this.flash('Added to the closet.');
+      itemId = this.state.nextId++;
+      this.state.items = [{ id: itemId, name: sh.name.trim(), cat: sh.cat, sub: sh.sub, moods: sh.moods, jtype: sh.jtype, wears: 0, fav: false, photoId }].concat(this.state.items);
+    }
+    const changedPhoto = !!sh.pendingBlob;
+    const current = this.byId(itemId);
+    const previousProfile = sh.visualProfile || current.visualProfile || null;
+    const nextProfile = changedPhoto ? { status: 'pending', attributes: null, overrides: (previousProfile && previousProfile.overrides) || {}, note: 'Photo changed. A fresh visual profile is needed.' } : previousProfile;
+    this.state.items = this.state.items.map(i => i.id === itemId ? { ...i, visualProfile: nextProfile } : i);
+    this.set({ sheet: { ...sh, id: itemId, photoId, pendingBlob: null, photoPreviewUrl: null, visualProfile: nextProfile, saved: true }, closetView: DEFAULT_CLOSET_VIEW });
+    this.flash(sh.id ? 'Piece saved.' : 'Added to the closet.');
+    if (photoId && (changedPhoto || !nextProfile || nextProfile.status !== 'ready')) this.analyzeItemVisual(itemId);
+    else if (!photoId) this.flash('Add a photo when you are ready for visual analysis.');
+  }
+  async analyzeMissingVisualProfiles() {
+    if (this.state.profileBackfill?.running) return;
+    const pending = this.state.items.filter(i => i.photoId && (
+      !i.visualProfile || i.visualProfile.status !== 'ready' ||
+      i.visualProfile.sourcePhotoId !== i.photoId
+    ));
+    if (!pending.length) return this.flash('All photographed pieces already have visual profiles.');
+    if (!(this.state.claudeApiKey || '').trim()) return this.flash('Add your Claude API key in Settings first.');
+    this.set({ profileBackfill: { running: true, done: 0, total: pending.length, failed: 0 } });
+    let failed = 0;
+    for (let index = 0; index < pending.length; index++) {
+      const item = this.byId(pending[index].id);
+      if (!item || !item.photoId) continue;
+      await this.analyzeItemVisual(item.id);
+      if (this.byId(item.id)?.visualProfile?.status === 'failed') failed++;
+      this.set({ profileBackfill: { running: true, done: index + 1, total: pending.length, failed } });
+    }
+    this.set({ profileBackfill: { running: false, done: pending.length, total: pending.length, failed } });
+    this.flash(failed
+      ? 'Profile analysis finished. ' + failed + ' piece(s) need a retry.'
+      : 'Visual profiles updated for ' + pending.length + ' pieces.');
+  }
+
+  async analyzeItemVisual(itemId) {
+    const apiKey = (this.state.claudeApiKey || '').trim();
+    const workspaceId = (this.state.claudeWorkspaceId || '').trim() || undefined;
+    const item = this.byId(itemId);
+    if (!item || !item.photoId) return;
+    if (!apiKey) {
+      const profile = { status: 'pending', attributes: null, overrides: {}, note: 'Add your Claude API key in Settings to analyse this photo.' };
+      this.state.items = this.state.items.map(i => i.id === itemId ? { ...i, visualProfile: profile } : i);
+      if (this.state.sheet && this.state.sheet.id === itemId) this.setOverlay({ sheet: { ...this.state.sheet, visualProfile: profile } });
+      this.notify();
+      return;
+    }
+    const running = { ...(item.visualProfile || {}), status: 'analyzing', note: 'Claude is examining the photo.' };
+    this.state.items = this.state.items.map(i => i.id === itemId ? { ...i, visualProfile: running } : i);
+    if (this.state.sheet && this.state.sheet.id === itemId) this.setOverlay({ sheet: { ...this.state.sheet, visualProfile: running } });
+    this.notify();
+    try {
+      const blob = await photoGet(item.photoId);
+      if (!blob) throw new Error('The saved photo could not be found on this device.');
+      const image = await resizeImageToBase64(blob, 900);
+      const attributes = await analyzeWardrobeItem(apiKey, image.base64, image.mediaType, { category: item.cat, subtype: item.sub || item.jtype }, workspaceId);
+      const latest = this.byId(itemId);
+      if (!latest || latest.photoId !== item.photoId) return;
+      const previous = latest.visualProfile || {};
+      const profile = { status: 'ready', version: 1, generatedAt: new Date().toISOString(), sourcePhotoId: item.photoId, attributes, overrides: previous.overrides || {}, uncertain: attributes.uncertain || [], note: '' };
+      this.state.items = this.state.items.map(i => i.id === itemId ? { ...i, visualProfile: profile } : i);
+      if (this.state.sheet && this.state.sheet.id === itemId) this.setOverlay({ sheet: { ...this.state.sheet, visualProfile: profile } });
+      this.notify();
+    } catch (e) {
+      const profile = { ...(this.byId(itemId)?.visualProfile || {}), status: 'failed', note: e.message || 'Visual analysis failed.' };
+      this.state.items = this.state.items.map(i => i.id === itemId ? { ...i, visualProfile: profile } : i);
+      if (this.state.sheet && this.state.sheet.id === itemId) this.setOverlay({ sheet: { ...this.state.sheet, visualProfile: profile } });
+      this.notify();
     }
   }
+  updateVisualProfile(field, value) {
+    const sh = this.state.sheet;
+    if (!sh || !sh.id || !sh.visualProfile) return;
+    const profile = { ...sh.visualProfile, overrides: { ...(sh.visualProfile.overrides || {}), [field]: value } };
+    this.state.items = this.state.items.map(i => i.id === sh.id ? { ...i, visualProfile: profile } : i);
+    this.setOverlay({ sheet: { ...sh, visualProfile: profile, profileEditing: true } });
+    this._schedulePersist();
+  }
+  closeSheet() { this.setOverlay({ sheet: null }); }
   del(it) {
     this.state.items = this.state.items.filter(i => i.id !== it.id);
     this.state.deleted = [it].concat(this.state.deleted);
@@ -447,6 +592,38 @@ class Store {
     if (s.sort === 'most') list = list.slice().sort((a, b) => b.wears - a.wears);
     if (s.sort === 'least') list = list.slice().sort((a, b) => a.wears - b.wears);
     return list;
+  }
+
+  // ── visual outfit evaluation (Claude Vision) ──
+  async evaluateCurrentOutfit() {
+    if (this.state.visualReviewBusy) return;
+    const slots = this.state.slots.filter(sl => sl.itemId);
+    if (slots.length < 2) return this.flash('Add at least two pieces to evaluate an outfit.');
+    const apiKey = (this.state.claudeApiKey || '').trim();
+    const workspaceId = (this.state.claudeWorkspaceId || '').trim() || undefined;
+    if (!apiKey) return this.flash('Add a Claude API key in Settings first.');
+    this.set({ visualReviewBusy: true, visualReview: null });
+    try {
+      const outfit = [];
+      for (const sl of slots) {
+        const it = this.byId(sl.itemId);
+        if (!it) continue;
+        const piece = {
+          label: sl.label, name: it.name, category: it.cat, sub: it.sub || it.jtype,
+          moods: it.moods || [], fav: !!it.fav, wears: it.wears || 0, photoAvailable: !!it.photoId
+        };
+        if (it.photoId) {
+          const blob = await photoGet(it.photoId);
+          if (blob) Object.assign(piece, await resizeImageToBase64(blob, 650));
+        }
+        outfit.push(piece);
+      }
+      const result = await evaluateOutfit(apiKey, outfit, this.state.mood, workspaceId);
+      this.set({ visualReview: { ...result, itemIds: slots.map(sl => sl.itemId), ts: Date.now() }, visualReviewBusy: false });
+    } catch (e) {
+      this.set({ visualReviewBusy: false });
+      this.flash(e.message || 'Could not evaluate this outfit.');
+    }
   }
 
   // ── inspiration match (Claude vision) ──

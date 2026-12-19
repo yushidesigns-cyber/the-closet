@@ -40,7 +40,7 @@ function jewelCombos(sides) {
 }
 
 export const PAIRS = [
-  ['Sarees', 'Blouse'], ['Lehenga', 'Blouse'],
+  ['Sarees', 'Blouse'],
   ...cross(MAINS, ACCESSORIES),
   ...cross(['Blouse'], ACCESSORIES),
   ['Tops', 'Bottoms'],
@@ -52,7 +52,7 @@ export const PAIRS = [
 
 export const SLOTSETS = {
   saree:[['Saree',['Sarees'],null],['Blouse',['Blouse'],null],['Necklace',['Jewellery'],'Necklace'],['Earrings',['Jewellery'],'Earrings'],['Bangles',['Jewellery'],'Bangles'],['Bag',['Bags'],null],['Footwear',['Footwear'],null]],
-  lehenga:[['Lehenga',['Lehenga'],null],['Blouse',['Blouse'],null],['Necklace',['Jewellery'],'Necklace'],['Earrings',['Jewellery'],'Earrings'],['Bangles',['Jewellery'],'Bangles'],['Footwear',['Footwear'],null]],
+  lehenga:[['Lehenga',['Lehenga'],null],['Necklace',['Jewellery'],'Necklace'],['Earrings',['Jewellery'],'Earrings'],['Bangles',['Jewellery'],'Bangles'],['Footwear',['Footwear'],null]],
   dress:[['Main outfit',['Dresses'],null],['Layer',['Layering','Outerwear'],null],['Necklace',['Jewellery'],'Necklace'],['Earrings',['Jewellery'],'Earrings'],['Bag',['Bags'],null],['Footwear',['Footwear'],null]],
   suit:[['Main outfit',['Suits'],null],['Top',['Tops'],null],['Watch',['Jewellery'],'Watch'],['Earrings',['Jewellery'],'Earrings'],['Bag',['Bags'],null],['Footwear',['Footwear'],null]],
   separates:[['Top',['Tops'],null],['Bottom',['Bottoms'],null],['Layer',['Layering','Outerwear'],null],['Necklace',['Jewellery'],'Necklace'],['Earrings',['Jewellery'],'Earrings'],['Bag',['Bags'],null],['Footwear',['Footwear'],null]],

@@ -1,4 +1,4 @@
-import { store } from './state.js?v=18';
+import { store } from './state.js?v=25';
 import { photoGet, photoPut, photoClearAll } from './db.js?v=18';
 
 function blobToBase64(blob) {
@@ -36,6 +36,7 @@ export async function exportBackup() {
     exported: new Date().toISOString(),
     items: s.items, deleted: s.deleted, events: s.events, nextId: s.nextId, nextEventId: s.nextEventId,
     iq: { history: s.history, prefs: s.prefs, pairPrefs: s.pairPrefs, correct: s.correct },
+    personalStyleProfile: s.personalStyleProfile,
     taxonomy: { customCats: s.customCats, builtInRenames: s.builtInRenames, removedCats: s.removedCats, subs: s.subs, tags: s.tags },
     closetView: s.closetView,
     claude: { apiKey: s.claudeApiKey, workspaceId: s.claudeWorkspaceId },
@@ -87,6 +88,8 @@ export async function importBackupFile(file) {
     customCats: tax.customCats || [], builtInRenames: tax.builtInRenames || {}, removedCats: tax.removedCats || [],
     subs: tax.subs || {}, tags: tax.tags || [],
     closetView: payload.closetView || 'grid',
+    // Older backups do not contain a personal style profile; preserve the current one in that case.
+    personalStyleProfile: (payload.personalStyleProfile && payload.personalStyleProfile.completedAt) ? payload.personalStyleProfile : (store.state.personalStyleProfile && store.state.personalStyleProfile.completedAt ? store.state.personalStyleProfile : null),
     // a backup made before this field existed shouldn't wipe a key that's
     // already working on this device — only overwrite when the backup
     // actually carries one.

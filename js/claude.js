@@ -7,7 +7,8 @@
 // below is Anthropic's own documented opt-in for exactly this shape of app
 // (a personal, single-user tool running entirely in one person's browser).
 const API_URL = 'https://api.anthropic.com/v1/messages';
-const MODEL = 'claude-opus-5';
+const MODEL = 'claude-sonnet-5-5';
+const EFFORT = 'medium';
 
 async function callClaude(apiKey, body, workspaceId) {
   let res;
@@ -109,7 +110,7 @@ export async function analyzeInspiration(apiKey, base64, mediaType, cats, jtypes
         { type: 'text', text: prompt }
       ]
     }],
-    output_config: { format: { type: 'json_schema', schema } }
+    output_config: { effort: EFFORT, format: { type: 'json_schema', schema } }
   };
   const result = await callClaude(apiKey, body, workspaceId);
   result.slots = (result.slots || []).map(s => ({ ...s, jtype: s.jtype || null }));
@@ -158,7 +159,151 @@ export async function matchCandidates(apiKey, base64, mediaType, slots, workspac
     model: MODEL,
     max_tokens: 2000,
     messages: [{ role: 'user', content }],
-    output_config: { format: { type: 'json_schema', schema } }
+    output_config: { effort: EFFORT, format: { type: 'json_schema', schema } }
+  };
+  return callClaude(apiKey, body, workspaceId);
+}
+
+
+// Evaluate a complete outfit using the actual wardrobe photos. The response
+// separates general styling judgement from the user's learned preferences.
+export async function evaluateOutfit(apiKey, outfit, mood, workspaceId) {
+  const content = [];
+  outfit.forEach((piece, index) => {
+    content.push({ type: 'text', text:
+      'Piece ' + (index + 1) + ' | slot: ' + piece.label +
+      ' | item: ' + piece.name + ' | category: ' + piece.category +
+      ' | subtype: ' + (piece.sub || 'not specified') +
+      ' | photo available: ' + (piece.photoAvailable ? 'yes' : 'no') + '\n' +
+      ' | wardrobe tags: ' + (piece.moods || []).join(', ') +
+      ' | user likes: ' + (piece.fav ? 'starred' : 'not starred') +
+      ' | wears: ' + piece.wears
+    });
+    if (piece.base64) content.push({ type: 'image', source: { type: 'base64', media_type: piece.mediaType, data: piece.base64 } });
+  });
+  content.push({ type: 'text', text:
+    'Judge this real outfit for the mood "' + mood + '". Use the photos as the primary evidence. ' +
+    'Assess colour harmony, proportions and silhouette, pattern/texture balance, style consistency, accessory balance and suitability for the selected mood. ' +
+    'Do not invent garment details that cannot be seen. Be candid but constructive. A high score is not required. ' +
+    'General styling judgement must be independent of the wearer\'s personal taste signals. Personal signals are only weak context. ' +
+    'If a piece is missing a photo, say so in limitations. Recommend specific changes only using the pieces shown. ' +
+    'If the combination is weak, say that clearly and give practical changes. Do not force praise.'
+  });
+  const schema = {
+    type: 'object',
+    properties: {
+      score: { type: 'integer', minimum: 0, maximum: 100 },
+      verdict: { type: 'string', enum: ['Strong combination', 'Works with a few changes', 'Needs reworking'] },
+      summary: { type: 'string' },
+      strengths: { type: 'array', items: { type: 'string' } },
+      concerns: { type: 'array', items: { type: 'string' } },
+      changes: { type: 'array', items: { type: 'string' } },
+      mood_fit: { type: 'string' },
+      limitations: { type: 'array', items: { type: 'string' } }
+    },
+    required: ['score', 'verdict', 'summary', 'strengths', 'concerns', 'changes', 'mood_fit', 'limitations'],
+    additionalProperties: false
+  };
+  const body = {
+    model: MODEL,
+    max_tokens: 1800,
+    messages: [{ role: 'user', content }],
+    output_config: { effort: EFFORT, format: { type: 'json_schema', schema } }
+  };
+  return callClaude(apiKey, body, workspaceId);
+}
+
+
+// Select a complete, visually coherent outfit from real wardrobe candidates.
+export async function styleOutfit(apiKey, mood, slots, workspaceId, tier = 'Safe') {
+  const content = [{
+    type: 'text',
+    text: 'You are a highly discerning personal stylist. Build ONE complete, wearable outfit for the occasion/mood: "' + mood + '". STYLING DIRECTION: ' + tier + '. ' + (tier === 'Safe' ? 'Choose a polished, harmonious and dependable combination. Prioritise proven pairings, the user’s likely preferences and easy-to-wear styling. Avoid unnecessary risk. ' : tier === 'Experimental' ? 'Explore fresh, less obvious combinations from the available wardrobe. Try unexpected but coherent colour, texture, silhouette or accessory pairings. Avoid defaulting to the most familiar combinations. Keep the result wearable and intentional. ' : 'Create a confident, statement-making look using the strongest available pieces. Be more adventurous with silhouette, contrast, colour, texture and accessories, while maintaining visual coherence and occasion suitability. Do not choose novelty at the expense of fit or quality. ') + 'The slot list identifies required and optional pieces. REQUIRED: Saree outfits must include both a saree and a blouse; separates outfits must include BOTH a top and a bottom; dresses, suits and jumpsuits must include their main garment. Never return an incomplete required combination. If no candidate works, return null for that slot and explain the limitation so the app can reject the incomplete outfit. Compare the actual photos first and treat visual profiles as supporting evidence. A top and bottom must look like an intentional pair, not merely belong to their categories. For saree/blouse and lehenga/blouse, carefully compare fabric appearance, sheen, weight, texture, embroidery, print, colour temperature and formality. Reject material clashes, competing prints, mismatched levels of ornamentation and combinations that look like unrelated sets. Check colour harmony, undertones, pattern scale, texture balance, silhouette, proportion and occasion fit. Avoid duplicate jewellery sets: if a necklace photo visibly includes matching earrings, do not select separate earrings unless the user has a clearly distinct pair and the combination is intentional. Accessories are optional and must improve the outfit, not fill every slot. Prefer fewer pieces over clutter. Locked pieces are fixed and must be retained. Never invent a piece or return an ID not listed for that slot. Give a short, specific reason for each selected piece and a concise explanation of the overall visual direction. If a candidate has no photo or profile, treat its evidence as limited and do not make confident claims about its material.'
+  }];
+  slots.forEach((slot, index) => {
+    content.push({ type: 'text', text: 'SLOT ' + index + ' | ' + slot.label + (slot.locked ? ' | LOCKED: select this exact item' : '') });
+    slot.candidates.forEach(candidate => {
+      content.push({ type: 'text', text:
+        'Candidate id=' + candidate.id + ' | name=' + candidate.name +
+        ' | category=' + candidate.category + ' | subtype=' + (candidate.subtype || '') +
+        ' | user tags=' + (candidate.moods || []).join(', ') +
+        ' | visual profile=' + JSON.stringify(candidate.profile || {}) +
+        ' | photo=' + (candidate.base64 ? 'attached' : 'not available')
+      });
+      if (candidate.base64) content.push({ type: 'image', source: { type: 'base64', media_type: candidate.mediaType, data: candidate.base64 } });
+    });
+  });
+  const schema = {
+    type: 'object',
+    properties: {
+      summary: { type: 'string' },
+      styleDirection: { type: 'string' },
+      selections: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            slot_index: { type: 'integer' },
+            item_id: { type: ['integer', 'null'] },
+            reason: { type: 'string' }
+          },
+          required: ['slot_index', 'item_id', 'reason'],
+          additionalProperties: false
+        }
+      },
+      cautions: { type: 'array', items: { type: 'string' } }
+    },
+    required: ['summary', 'styleDirection', 'selections', 'cautions'],
+    additionalProperties: false
+  };
+  const body = {
+    model: MODEL,
+    max_tokens: 1800,
+    messages: [{ role: 'user', content }],
+    output_config: { effort: EFFORT, format: { type: 'json_schema', schema } }
+  };
+  return callClaude(apiKey, body, workspaceId);
+}
+
+// Build a structured visual profile from one real wardrobe photo.
+export async function analyzeWardrobeItem(apiKey, base64, mediaType, item, workspaceId) {
+  const schema = {
+    type: 'object',
+    properties: {
+      garmentType: { type: 'string' },
+      subtype: { type: 'string' },
+      primaryColors: { type: 'array', items: { type: 'string' } },
+      secondaryColors: { type: 'array', items: { type: 'string' } },
+      pattern: { type: 'string' },
+      print: { type: 'string' },
+      texture: { type: 'string' },
+      fabricAppearance: { type: 'string' },
+      fit: { type: 'string' },
+      silhouette: { type: 'string' },
+      shape: { type: 'string' },
+      formality: { type: 'string', enum: ['Very casual', 'Casual', 'Smart casual', 'Formal', 'Occasionwear', 'Unclear'] },
+      occasions: { type: 'array', items: { type: 'string' } },
+      styleTraits: { type: 'array', items: { type: 'string' } },
+      visualNotes: { type: 'string' },
+      uncertain: { type: 'array', items: { type: 'string' } }
+    },
+    required: ['garmentType','subtype','primaryColors','secondaryColors','pattern','print','texture','fabricAppearance','fit','silhouette','shape','formality','occasions','styleTraits','visualNotes','uncertain'],
+    additionalProperties: false
+  };
+  const prompt = 'Analyse this single wardrobe item from its photograph. The user-entered category is ' + (item.category || 'not specified') +
+    ' and subtype is ' + (item.subtype || 'not specified') + '. Identify only what the photo supports. ' +
+    'Describe garment type and subtype, visible colours, pattern/print, texture and fabric appearance, fit, silhouette and shape, formality, likely occasions and style character. ' +
+    'Use concise plain-language values. Colours should be specific but not overconfident. If fabric composition cannot be identified visually, describe its appearance rather than guessing the material. ' +
+    'For jewellery, bags and footwear, adapt fit/silhouette/shape fields to the object or use an empty string where not applicable. ' +
+    'Do not infer brand, price, exact fabric composition or hidden construction. Put uncertain observations in uncertain. Keep the original item category intact; this profile supplements rather than replaces the user category.';
+  const body = {
+    model: MODEL,
+    max_tokens: 1600,
+    messages: [{ role: 'user', content: [
+      { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } },
+      { type: 'text', text: prompt }
+    ] }],
+    output_config: { effort: EFFORT, format: { type: 'json_schema', schema } }
   };
   return callClaude(apiKey, body, workspaceId);
 }

@@ -1,4 +1,4 @@
-import { store } from './state.js?v=25';
+import { store } from './state.js?v=26';
 import { renderApp, renderOverlaysOnly } from './render.js?v=37';
 import { onPhotoReady } from './photos.js?v=18';
 import { importBackupFile } from './backup.js?v=20';
